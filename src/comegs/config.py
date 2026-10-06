@@ -27,7 +27,7 @@ class Configuration:
         self.asteroids = None
 
     def system_of_bodies(self, simda_file_path):
-        
+
         global_frame_origin = self.config['frame']['global_frame_origin']
         global_frame_orientation = self.config['frame']['global_frame_orientation']
         
