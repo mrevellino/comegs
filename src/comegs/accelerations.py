@@ -317,6 +317,38 @@ class MarsdenAcceleration(Acceleration):
 
         return matrix 
 
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
+
+        alpha =  0.1112620426
+        r0 = 2.808
+        m = 2.15
+        n = 5.093
+        k = 4.6142
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+        dg_dtau = (g_r / r_au) * r_prime * (m + (k*n*(r_au/r0)**n)/(1 + (r_au/r0)**n)) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+
     def get_A1(self):
         return self.A1
 
@@ -340,6 +372,12 @@ class MarsdenAcceleration(Acceleration):
 
     def set_custom_parameters(self, custom_parameters):
         self.custom_values = custom_parameters
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
 
 class COMarsdenAcceleration(Acceleration): 
     def __init__(self, A1, A2, A3, bodies, target, code_horizons,Dt, epoch_start, epoch_end):
@@ -465,6 +503,38 @@ class COMarsdenAcceleration(Acceleration):
 
         return vector
 
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
+
+        alpha =  0.04083733261
+        r0 = 5
+        m = 2
+        n = 3
+        k = 2.6
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+        dg_dtau = (g_r / r_au) * r_prime * (m + (k*n*(r_au/r0)**n)/(1 + (r_au/r0)**n)) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+
     def get_A1(self):
         return self.A1
 
@@ -482,6 +552,12 @@ class COMarsdenAcceleration(Acceleration):
 
     def set_A3(self, A3):
         self.A3 = np.array([A3])
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
 
 class RevellinoAcceleration(Acceleration): 
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, n, r0):
@@ -623,6 +699,43 @@ class RevellinoAcceleration(Acceleration):
 
         return da_dr0 
 
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
+
+        r_0 = self.r0.item()
+        n = self.n.item()
+        k = 1e-2
+        B = 1e-2
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2))) 
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+
+        dS_dr = (1/B)*S*(1-S)
+
+        #dg_dr = ((-dS_dr*(1/r_au**n)) - (n*(r_au**(-n-1))*(1-S)))*(S*np.exp(-r_au/B)) + ((dS_dr*np.exp(-r_au/B)) - (S*np.exp(-r_au/B))/B)*(1-S)/(r_au**n)
+        
+        dg_dr = dS_dr*(np.exp(-r_au/B) - 1/r_au**n) - (n*(1-S)/(r_au**(n+1))) - (S/B)*np.exp(-r_au/B)
+
+        dg_dtau =  (-r_prime * dg_dr) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
     def get_A1(self):
         return self.A1
 
@@ -646,6 +759,12 @@ class RevellinoAcceleration(Acceleration):
 
     def set_custom_r0(self, estimated_r0):
         self.r0 = np.array([estimated_r0])
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
 
 class MultiAcceleration(Acceleration):
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C):
@@ -680,10 +799,11 @@ class MultiAcceleration(Acceleration):
         else:
             print('NO ELEMENT MATCH')
 
+        C = self.C.item()
+
         S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-2))) 
         S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-2))) 
 
-        C = self.C.item()
         
         g_r = (1-S2)*((1-S1)*1/r_au**2.3 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/(1e-2)))
 
@@ -840,7 +960,54 @@ class MultiAcceleration(Acceleration):
         da_dC = rotation_matrix @ acc.tolist()
 
         return da_dC
-    
+
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+
+        r_au = helio_distance.to(u.au).value 
+        r0_h2o = float(self.r0_h2o)
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == 'CO':
+            r0_sec = float(self.r0_co)
+            n = 2
+        else:
+            print('NO ELEMENT MATCH')
+
+        C = self.C.item()
+        B = 1e-2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-2))) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-2))) 
+        A = (1-S1)*1/r_au**2.3 + C*S1*1/r_au**n
+
+        dS1_dr = (1/B)*S1*(1-S1)
+        dS2_dr = (1/B)*S2*(1-S2)
+
+        dA_dr = dS1_dr*(C*(r_au**(-n)) - r_au**(-2.3)) - 2.3*(1-S1)*(r_au**(-3.3)) - n*C*S1*(r_au**(-n-1))
+        dg_dr = dS2_dr*(np.exp(-r_au/B) - A) + (1-S2)*dA_dr - (1/B)*S2*np.exp(-r_au/B)
+
+        dg_dtau =  (-r_prime * dg_dr) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+ 
     def get_A1(self):
         return self.A1
 
@@ -864,3 +1031,9 @@ class MultiAcceleration(Acceleration):
 
     def set_custom_C(self, estimated_C):
         self.C = np.array([estimated_C])    
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
