@@ -767,6 +767,7 @@ class RevellinoAcceleration(Acceleration):
         self.Dt = np.array([Dt])
 
 class MultiAcceleration(Acceleration):
+
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C):
         
         super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
@@ -1031,6 +1032,233 @@ class MultiAcceleration(Acceleration):
 
     def set_custom_C(self, estimated_C):
         self.C = np.array([estimated_C])    
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
+
+
+class CustomMarsdenAcceleration(Acceleration): 
+    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, alpha, k, m, n, r0):
+        # inheritance from the Acceleration class 
+        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        self.custom_values = np.array([A1, A2, A3])
+        self.alpha = alpha 
+        self.k = k 
+        self.m = m 
+        self.n =n 
+        self.r0 = r0
+
+    def compute_acc(self, current_time):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        r_au = helio_distance.to(u.au).value 
+
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+
+        acc = np.array([self.A1.item() * g_r, self.A2.item()*g_r, self.A3[0].item()*g_r])
+  
+        # return the acceleration in the cartesian inertial frame instead of the rsw 
+        acc_inertial = rotation_matrix @ acc.tolist() 
+
+        return acc_inertial 
+    
+    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
+    def compute_A1_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+
+        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
+
+        return vector
+
+    def compute_A2_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+
+        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
+
+        return vector
+
+    def compute_A3_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+
+        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
+
+        return vector
+
+    def compute_parameter_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+        #rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+
+        matrix = np.array([np.array([g_r*R[0],  g_r*T[0], g_r*N[0]]), np.array([g_r*R[1],  g_r*T[1], g_r*N[1]]), np.array([g_r*R[2],  g_r*T[2], g_r*N[2]])])
+
+        return matrix 
+
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
+
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+
+        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+        dg_dtau = (g_r / r_au) * r_prime * (m + (k*n*(r_au/r0)**n)/(1 + (r_au/r0)**n)) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+
+    def get_A1(self):
+        return self.A1
+
+    def set_A1(self, A1):
+        self.A1 = np.array([A1])
+
+    def get_A2(self):
+        return self.A2
+
+    def set_A2(self, A2):
+        self.A2 = np.array([A2])
+
+    def get_A3(self):
+        return self.A3
+
+    def set_A3(self, A3):
+        self.A3 = np.array([A3])
+
+    def get_custom_parameters(self):
+        return self.custom_values
+
+    def set_custom_parameters(self, custom_parameters):
+        self.custom_values = custom_parameters
 
     def get_tau(self):
         return self.Dt

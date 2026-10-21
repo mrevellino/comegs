@@ -12,6 +12,7 @@ from pathlib import Path
 from astropy.time import Time
 from astropy import units as u
 from astroquery.jplhorizons import HorizonsClass
+from astropy.table import vstack
 from astropy.coordinates import CartesianRepresentation,CartesianDifferential, SkyCoord, ICRS, FK5
 
 current_dir = Path(__file__).resolve().parent
@@ -26,7 +27,7 @@ class Configuration:
         self.config = config_dict
         self.asteroids = None
 
-    def system_of_bodies_deprecated(self, simda_file_path):
+    def system_of_bodies(self, simda_file_path, horizons_step_extra, horizons_step_target):
 
         global_frame_origin = self.config['frame']['global_frame_origin']
         global_frame_orientation = self.config['frame']['global_frame_orientation']
@@ -55,15 +56,37 @@ class Configuration:
             body_settings.add_empty_settings(str(code))
 
             # define the ephemeris 
-            query = HorizonsClass(
-                id=code,
-                location=f"@{global_frame_origin}",
-                epochs={'start': f'{start_horizons}',
-                        'stop': f'{end_horizons}',
-                        'step': '300m'},
-            )
+            # add ephemeris 
+            body_settings.add_empty_settings(str(self.target))
+            step_min = horizons_step_extra        # make this as small as you like (whole minutes)
+            max_rows = 50_000       # stay safely below the Horizons row limit per query
 
-            ephemerides = query.vectors(refplane='earth')
+            t_start = Time(start_horizons)
+            t_end = Time(end_horizons)
+            step = step_min * u.min
+
+            # total number of epochs in the requested interval
+            n_total = int(np.floor(((t_end - t_start).to_value(u.min)) / step_min)) + 1
+
+            fmt = "%Y-%m-%d %H:%M"
+            chunks = []
+            for first in range(0, n_total, max_rows):
+                last = min(first + max_rows, n_total) - 1   # index of last epoch in this chunk
+                t0 = t_start + first * step
+                t1 = t_start + last * step
+
+                query = HorizonsClass(
+                    id=f"{code};",
+                    location=f"@{global_frame_origin}",
+                    epochs={
+                        'start': t0.strftime(fmt),
+                        'stop': t1.strftime(fmt),
+                        'step': f'{step_min}m',
+                    },
+                )
+                chunks.append(query.vectors(refplane='earth'))
+            ephemerides = vstack(chunks)
+
             position_j2000_m = np.column_stack([
                 (ephemerides[axis].value * ephemerides[axis].unit).to_value(u.m)
                 for axis in ("x", "y", "z")
@@ -120,15 +143,36 @@ class Configuration:
             body_settings.add_empty_settings(str(code))
 
             # add ephemeris 
-            query = HorizonsClass(
-                id=code,
-                location=f"@{global_frame_origin}",
-                epochs={'start': f'{start_horizons}',
-                        'stop': f'{end_horizons}',
-                        'step': '300m'},
-            )
+            body_settings.add_empty_settings(str(self.target))
+            step_min = horizons_step_extra         # <- make this as small as you like (whole minutes)
+            max_rows = 50_000       # stay safely below the Horizons row limit per query
 
-            ephemerides = query.vectors(refplane='earth')
+            t_start = Time(start_horizons)
+            t_end = Time(end_horizons)
+            step = step_min * u.min
+
+            # total number of epochs in the requested interval
+            n_total = int(np.floor(((t_end - t_start).to_value(u.min)) / step_min)) + 1
+
+            fmt = "%Y-%m-%d %H:%M"
+            chunks = []
+            for first in range(0, n_total, max_rows):
+                last = min(first + max_rows, n_total) - 1   # index of last epoch in this chunk
+                t0 = t_start + first * step
+                t1 = t_start + last * step
+
+                query = HorizonsClass(
+                    id=f"{code};",
+                    location=f"@{global_frame_origin}",
+                    epochs={
+                        'start': t0.strftime(fmt),
+                        'stop': t1.strftime(fmt),
+                        'step': f'{step_min}m',
+                    },
+                )
+                chunks.append(query.vectors(refplane='earth'))
+            ephemerides = vstack(chunks)
+
             position_j2000_m = np.column_stack([
                 (ephemerides[axis].value * ephemerides[axis].unit).to_value(u.m)
                 for axis in ("x", "y", "z")
@@ -169,15 +213,35 @@ class Configuration:
 
         # add the target (comet/interstellar object) and its ephemeris to the system of bodies 
         body_settings.add_empty_settings(str(self.target))
+        step_min = horizons_step_target          # make this as small as you like (whole minutes)
+        max_rows = 50_000       # stay safely below the Horizons row limit per query
 
-        query = HorizonsClass(
-            id=self.target,
-            location=f"@{global_frame_origin}",
-            epochs={'start': f'{start_horizons}',
-                    'stop': f'{end_horizons}',
-                    'step': '30m'},
-        )
-        ephemerides = query.vectors(refplane='earth')
+        t_start = Time(start_horizons)
+        t_end = Time(end_horizons)
+        step = step_min * u.min
+
+        # total number of epochs in the requested interval
+        n_total = int(np.floor(((t_end - t_start).to_value(u.min)) / step_min)) + 1
+
+        fmt = "%Y-%m-%d %H:%M"
+        chunks = []
+        for first in range(0, n_total, max_rows):
+            last = min(first + max_rows, n_total) - 1   # index of last epoch in this chunk
+            t0 = t_start + first * step
+            t1 = t_start + last * step
+
+            query = HorizonsClass(
+                id=self.horizons_code,
+                location=f"@{global_frame_origin}",
+                epochs={
+                    'start': t0.strftime(fmt),
+                    'stop': t1.strftime(fmt),
+                    'step': f'{step_min}m',
+                },
+            )
+            chunks.append(query.vectors(refplane='earth'))
+        ephemerides = vstack(chunks)
+
         position_j2000_m = np.column_stack([
             (ephemerides[axis].value * ephemerides[axis].unit).to_value(u.m)
             for axis in ("x", "y", "z")
@@ -220,9 +284,13 @@ class Configuration:
                 elif setting_type == 'gravitational_parameter': 
                     body_settings.get(body).gravity_field_settings.gravitational_parameter  = float(setting)#environment_setup.gravity_field.central(float(setting)) # this should be a float
 
-        # add Earth shape model, common to all cases 
+        # add Earth shape and gravity model, common to all cases 
         body_settings.get("Earth").shape_settings = (
             environment_setup.shape.oblate_spherical_spice()
+        )
+
+        body_settings.get("Earth").gravity_field_settings.associated_reference_frame = (
+            "ITRS"
         )
 
         # create the Bodies objects with all the updated and complete settings 
@@ -237,7 +305,8 @@ class Configuration:
            'propagation_setup.acceleration.relativistic_correction(use_schwarzschild=True)': propagation_setup.acceleration.relativistic_correction(use_schwarzschild=True),
            'propagation_setup.acceleration.spherical_harmonic_gravity(3,3)' : propagation_setup.acceleration.spherical_harmonic_gravity(3,3),
            'propagation_setup.acceleration.spherical_harmonic_gravity(6,6)' : propagation_setup.acceleration.spherical_harmonic_gravity(6,6),
-           'propagation_setup.acceleration.custom_acceleration(nongrav_acc.compute_acc)' : propagation_setup.acceleration.custom_acceleration(nongrav_acc.compute_acc)
+           'propagation_setup.acceleration.custom_acceleration(nongrav_acc.compute_acc)' : propagation_setup.acceleration.custom_acceleration(nongrav_acc.compute_acc),
+           'propagation_setup.acceleration.yarkovsky(0.0)' : propagation_setup.acceleration.yarkovsky(0.0)
         }
 
         if self.config is None: 
@@ -259,7 +328,7 @@ class Configuration:
 
     
     
-    def system_of_bodies(self, simda_file_path):
+    def system_of_bodies_deprectated(self, simda_file_path):
         
         global_frame_origin = self.config['frame']['global_frame_origin']
         global_frame_orientation = self.config['frame']['global_frame_orientation']
