@@ -16,14 +16,8 @@ from tudatpy.dynamics import simulator
 
 # other useful modules
 import numpy as np
-import datetime
-import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-import matplotlib.cm as cm
-import math
 from astropy import units as u
-from time import sleep
-import os 
+from scipy.special import expit
 
 class Acceleration: 
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end):
@@ -588,8 +582,7 @@ class RevellinoAcceleration(Acceleration):
         acc_inertial = rotation_matrix @ acc.tolist() 
 
         return acc_inertial 
-    
-    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
+
     def compute_A1_partials(self, current_time, current_pos):
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
         position = cartesian_state[:3]
@@ -677,7 +670,6 @@ class RevellinoAcceleration(Acceleration):
 
         return vector
 
-    # compute the partials of r0 to undersatnd the sublimating species 
     def compute_r0_partial(self, current_time, current_pos): 
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
         rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
@@ -734,7 +726,7 @@ class RevellinoAcceleration(Acceleration):
 
         da_dtau = rotation_matrix @ acc
 
-        return da_dtau 
+        return da_dtau
 
     def get_A1(self):
         return self.A1
@@ -773,7 +765,7 @@ class MultiAcceleration(Acceleration):
         super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
 
         self.element = element 
-        self.r0_h2o = r0_h2O
+        self.r0_h2o = np.array([r0_h2O])
         self.r0_co2 = r0_CO2      
         self.r0_co = r0_CO    
         self.C = np.array([C])
@@ -789,7 +781,7 @@ class MultiAcceleration(Acceleration):
 
         r_au = helio_distance.to(u.au).value 
 
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
 
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
@@ -835,7 +827,7 @@ class MultiAcceleration(Acceleration):
         r = position_norm * u.m
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
 
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
@@ -875,7 +867,7 @@ class MultiAcceleration(Acceleration):
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
 
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
 
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
@@ -914,8 +906,7 @@ class MultiAcceleration(Acceleration):
         r = position_norm * u.m
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
-
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
 
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
@@ -944,7 +935,7 @@ class MultiAcceleration(Acceleration):
             helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
         r_au = helio_distance.to(u.au).value 
 
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
             n = 2
@@ -977,7 +968,7 @@ class MultiAcceleration(Acceleration):
         r_prime = np.dot(position,velocity)/np.linalg.norm(position)
 
         r_au = helio_distance.to(u.au).value 
-        r0_h2o = float(self.r0_h2o)
+        r0_h2o = self.r0_h2o.item()
 
         if self.element == 'CO2':
             r0_sec= float(self.r0_co2)
@@ -1008,6 +999,34 @@ class MultiAcceleration(Acceleration):
         da_dtau = rotation_matrix @ acc
 
         return da_dtau 
+
+    def compute_r0_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        r_au = helio_distance.to(u.au).value 
+
+        r0_h2o = self.r0_h2o.item()
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-2)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-2)) 
+        C = self.C.item()
+
+        dg_dr0h2o = (((1-S2)*S1*(1-S1))/(1e-2))*(1/r0_sec - C/r0_sec)
+
+        acc = np.array([self.A1.item()*dg_dr0h2o, self.A2.item()*dg_dr0h2o, self.A3.item()*dg_dr0h2o])
+        da_dr0h2o = rotation_matrix @ acc.tolist()       
+
+        return da_dr0h2o 
  
     def get_A1(self):
         return self.A1
@@ -1039,6 +1058,11 @@ class MultiAcceleration(Acceleration):
     def set_tau(self, Dt):
         self.Dt = np.array([Dt])
 
+    def get_r0h2o(self):
+        return self.r0_h2o
+
+    def set_r0h2o(self, r0_h2o):
+        self.r0_h2o = np.array([r0_h2o])
 
 class CustomMarsdenAcceleration(Acceleration): 
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, alpha, k, m, n, r0):
@@ -1265,3 +1289,1024 @@ class CustomMarsdenAcceleration(Acceleration):
 
     def set_tau(self, Dt):
         self.Dt = np.array([Dt])
+
+class ModifiedMultiAcceleration(Acceleration):
+
+    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C):
+        
+        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+
+        self.element = element 
+        self.r0_h2o = np.array([r0_h2O])
+        self.r0_co2 = r0_CO2      
+        self.r0_co = r0_CO    
+        self.C = np.array([C])
+
+    def compute_acc(self, current_time):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        r_au = helio_distance.to(u.au).value 
+
+        r0_h2o = self.r0_h2o.item()
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == 'CO':
+            r0_sec = float(self.r0_co)
+            n = 2
+        else:
+            print('NO ELEMENT MATCH')
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-1))) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-1))) 
+
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/(1e-1)))
+
+
+        acc = np.array([self.A1.item()*g_r, self.A2.item()*g_r, self.A3.item()*g_r])
+
+        acc_inertial = rotation_matrix @ acc.tolist()
+
+        return acc_inertial    
+
+    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
+    def compute_A1_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+        r0_h2o = self.r0_h2o.item()
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-1)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-1)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-1))
+
+        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
+
+        return vector
+
+    def compute_A2_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+
+        r0_h2o = self.r0_h2o.item()
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-1)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-1)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-1))
+
+        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
+
+        return vector
+
+    def compute_A3_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+        r0_h2o = self.r0_h2o.item()
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-1)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-1)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-1))
+
+        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
+
+        return vector
+
+    def compute_C_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        r_au = helio_distance.to(u.au).value 
+
+        r0_h2o = self.r0_h2o.item()
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-1)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-1)) 
+
+        dg_dC = (1-S2) * S1* (1/(r_au**n))
+
+        acc = np.array([self.A1.item()*dg_dC, self.A2.item()*dg_dC, self.A3.item()*dg_dC])
+        da_dC = rotation_matrix @ acc.tolist()
+
+        return da_dC
+
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+
+        r_au = helio_distance.to(u.au).value 
+        r0_h2o = self.r0_h2o.item()
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == 'CO':
+            r0_sec = float(self.r0_co)
+            n = 2
+        else:
+            print('NO ELEMENT MATCH')
+
+        C = self.C.item()
+        B = 1e-1
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-1))) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-1))) 
+        A = (1-S1)*1/r_au**2 + C*S1*1/r_au**n
+
+        dS1_dr = (1/B)*S1*(1-S1)
+        dS2_dr = (1/B)*S2*(1-S2)
+
+        dA_dr = dS1_dr*(C*(r_au**(-n)) - r_au**(-2)) - 2*(1-S1)*(r_au**(-3)) - n*C*S1*(r_au**(-n-1))
+        dg_dr = dS2_dr*(np.exp(-r_au/B) - A) + (1-S2)*dA_dr - (1/B)*S2*np.exp(-r_au/B)
+
+        dg_dtau =  (-r_prime * dg_dr) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+    def compute_r0_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        r_au = helio_distance.to(u.au).value 
+
+        r0_h2o = self.r0_h2o.item()
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-1)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-1)) 
+        C = self.C.item()
+
+        dg_dr0h2o = (((1-S2)*S1*(1-S1))/(1e-1))*(1/r0_sec - C/r0_sec)
+
+        acc = np.array([self.A1.item()*dg_dr0h2o, self.A2.item()*dg_dr0h2o, self.A3.item()*dg_dr0h2o])
+        da_dr0h2o = rotation_matrix @ acc.tolist()       
+
+        return da_dr0h2o 
+ 
+    def get_A1(self):
+        return self.A1
+
+    def set_A1(self, A1):
+        self.A1 = np.array([A1])
+
+    def get_A2(self):
+        return self.A2
+
+    def set_A2(self, A2):
+        self.A2 = np.array([A2])
+
+    def get_A3(self):
+        return self.A3
+
+    def set_A3(self, A3):
+        self.A3 = np.array([A3])
+
+    def get_custom_C(self):
+        return self.C
+
+    def set_custom_C(self, estimated_C):
+        self.C = np.array([estimated_C])    
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
+
+    def get_r0h2o(self):
+        return self.r0_h2o
+
+    def set_r0h2o(self, r0_h2o):
+        self.r0_h2o = np.array([r0_h2o])
+
+class AsymmetricRevellinoAcceleration(Acceleration): 
+    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, n, r0_in, r0_out):
+        # inheritance from the Acceleration class 
+        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        self.n = n
+        self.r0_in = r0_in
+        self.r0_out = r0_out 
+
+    def compute_acc(self, current_time):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r_0 = self.r0_in
+        else:
+            r_0 = self.r0_out
+
+        r_au = helio_distance.to(u.au).value 
+        n = self.n
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2)))
+        g_r = (1-S)*(1/r_au**n) + (S)*(np.exp(-r_au/(1e-2)))
+
+        acc = np.array([self.A1.item() * g_r, self.A2.item()*g_r, self.A3.item()*g_r])
+
+        # return the acceleration in the cartesian inertial frame instead of the rsw 
+        acc_inertial = rotation_matrix @ acc.tolist() 
+
+        return acc_inertial 
+    
+    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
+    def compute_A1_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+        r = position_norm * u.m
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+                # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate <= 0:
+            r_0 = self.r0_in
+        else:
+            r_0 = self.r0_out
+
+        r_au = r.to(u.au).value
+        n = self.n
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2)))
+        g_r = (1-S)*(1/r_au**n) + (S)*(np.exp(-r_au/(1e-2)))
+
+        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
+
+        return vector
+
+    def compute_A2_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+        r = position_norm * u.m
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+                # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate <= 0:
+            r_0 = self.r0_in
+        else:
+            r_0 = self.r0_out
+
+        r_au = r.to(u.au).value
+        n = self.n
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2))) 
+        g_r = (1-S)*(1/r_au**n) + (S)*(np.exp(-r_au/(1e-2)))
+
+        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
+
+        return vector
+
+    def compute_A3_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+        r = position_norm * u.m
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+                # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate <= 0:
+            r_0 = self.r0_in
+        else:
+            r_0 = self.r0_out
+
+        r_au = r.to(u.au).value
+        n = self.n
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2))) 
+        g_r = (1-S)*(1/r_au**n) + (S)*(np.exp(-r_au/(1e-2)))
+
+        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
+
+        return vector
+
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
+
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate <= 0:
+            r_0 = self.r0_in
+        else:
+            r_0 = self.r0_out
+
+        n = self.n
+        k = 1e-2
+        B = 1e-2
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+
+        S = 1 / (1 + np.exp(-(r_au - r_0)/(1e-2))) 
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+
+        dS_dr = (1/B)*S*(1-S)
+
+        #dg_dr = ((-dS_dr*(1/r_au**n)) - (n*(r_au**(-n-1))*(1-S)))*(S*np.exp(-r_au/B)) + ((dS_dr*np.exp(-r_au/B)) - (S*np.exp(-r_au/B))/B)*(1-S)/(r_au**n)
+        
+        dg_dr = dS_dr*(np.exp(-r_au/B) - 1/r_au**n) - (n*(1-S)/(r_au**(n+1))) - (S/B)*np.exp(-r_au/B)
+
+        dg_dtau =  (-r_prime * dg_dr) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+    def get_A1(self):
+        return self.A1
+
+    def set_A1(self, A1):
+        self.A1 = np.array([A1])
+
+    def get_A2(self):
+        return self.A2
+
+    def set_A2(self, A2):
+        self.A2 = np.array([A2])
+
+    def get_A3(self):
+        return self.A3
+
+    def set_A3(self, A3):
+        self.A3 = np.array([A3])
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
+
+class PiecewiseRevellinoAcceleration(AsymmetricRevellinoAcceleration):
+    def __init__(self, A_init, knots, *args, **kwargs):
+        # A_init = (A1, A2, A3); knots = interior boundaries, seconds since J2000, ascending
+        super().__init__(A_init[0], A_init[1], A_init[2], *args, **kwargs)
+        self.knots = np.asarray(knots, dtype=float)
+        self.n_int = len(self.knots) + 1
+        self.A1_arr = np.full(self.n_int, float(A_init[0]))
+        self.A2_arr = np.full(self.n_int, float(A_init[1]))
+        self.A3_arr = np.full(self.n_int, float(A_init[2]))
+
+    def _activate(self, t):
+        i = int(np.searchsorted(self.knots, t, side="right"))
+        self.A1 = np.array([self.A1_arr[i]])
+        self.A2 = np.array([self.A2_arr[i]])
+        self.A3 = np.array([self.A3_arr[i]])
+        return i
+
+    def compute_acc(self, current_time):
+        self._activate(current_time)
+        return super().compute_acc(current_time)
+
+    def compute_tau_partials(self, current_time, current_pos):
+        self._activate(current_time)      # tau partial scales with the active A1/A2/A3
+        return super().compute_tau_partials(current_time, current_pos)
+
+    # partials w.r.t. the piecewise parameters: 3 x N, only the active column is non-zero
+    def _pw(self, base, current_time, current_pos):
+        i = int(np.searchsorted(self.knots, current_time, side="right"))
+        out = np.zeros((3, self.n_int))
+        out[:, i] = base(current_time, current_pos)
+        return out
+
+    def compute_A1_partials_pw(self, t, pos): return self._pw(super().compute_A1_partials, t, pos)
+    def compute_A2_partials_pw(self, t, pos): return self._pw(super().compute_A2_partials, t, pos)
+    def compute_A3_partials_pw(self, t, pos): return self._pw(super().compute_A3_partials, t, pos)
+
+    # getters/setters for the vectors of length N
+    def get_A1_pw(self): return self.A1_arr.copy()
+    def get_A2_pw(self): return self.A2_arr.copy()
+    def get_A3_pw(self): return self.A3_arr.copy()
+    def set_A1_pw(self, v): self.A1_arr = np.asarray(v, dtype=float).copy()
+    def set_A2_pw(self, v): self.A2_arr = np.asarray(v, dtype=float).copy()
+    def set_A3_pw(self, v): self.A3_arr = np.asarray(v, dtype=float).copy()
+
+class AsymmetricMultiAcceleration(Acceleration):
+
+    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C):
+        
+        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+
+        self.element = element 
+        self.r0_in = r0_h2o_in
+        self.r0_out = r0_h2o_out
+        self.r0_co2 = r0_CO2      
+        self.r0_co = r0_CO    
+        self.C = np.array([C])
+
+    def compute_acc(self, current_time):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        r_au = helio_distance.to(u.au).value 
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == 'CO':
+            r0_sec = float(self.r0_co)
+            n = 2
+        else:
+            print('NO ELEMENT MATCH')
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-2))) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-2))) 
+
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2.3 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/(1e-2)))
+
+
+        acc = np.array([self.A1.item()*g_r, self.A2.item()*g_r, self.A3.item()*g_r])
+
+        acc_inertial = rotation_matrix @ acc.tolist()
+
+        return acc_inertial    
+
+    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
+    def compute_A1_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-2)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-2)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2.3 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-2))
+
+        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
+
+        return vector
+
+    def compute_A2_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-2)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-2)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2.3 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-2))
+
+        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
+
+        return vector
+
+    def compute_A3_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
+        position = cartesian_state[:3]
+        velocity = cartesian_state[3:]
+        position_norm = np.linalg.norm(position)
+
+        R = position/position_norm 
+        h = np.cross(position, velocity)
+        h_norm = np.linalg.norm(h)
+        N = h/h_norm 
+        T = np.cross(N, R)
+
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            position_norm = np.linalg.norm(cartesian_state[:3])
+
+        r = position_norm * u.m
+        # r is in meters, in the formula it has to be in au - use astropy for the conversion
+        r_au = r.to(u.au).value
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        C = self.C.item()
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-2)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-2)) 
+        
+        g_r = (1-S2)*((1-S1)*1/r_au**2.3 + C*S1*1/r_au**n) + (S2)*(np.exp(-r_au/1e-2))
+
+        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
+
+        return vector
+
+    def compute_C_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        r_au = helio_distance.to(u.au).value 
+
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == "CO":
+            r0_sec = float(self.r0_co)
+            n = 2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/1e-2)) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/1e-2)) 
+
+        dg_dC = (1-S2) * S1* (1/(r_au**n))
+
+        acc = np.array([self.A1.item()*dg_dC, self.A2.item()*dg_dC, self.A3.item()*dg_dC])
+        da_dC = rotation_matrix @ acc.tolist()
+
+        return da_dC
+
+    def compute_tau_partials(self, current_time, current_pos):
+        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
+        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
+        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+        
+        if self.Dt.item() != 0: 
+            cartesian_state = self.get_cartesian_state(current_time)
+            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
+
+        # transform in au and au/day
+        position = (cartesian_state[:3] * u.m).to_value(u.au)
+        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
+        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
+
+        r_au = helio_distance.to(u.au).value 
+        # define the heliocentric range rate to understand if the object is moving towards or away from the Sun
+        pos = cartesian_state[:3]
+        vel = cartesian_state[3:]
+        range_rate = np.dot(pos, vel)/np.linalg.norm(pos)
+        # asymmetry in the r0 value if comet is pre- or post-perihelion
+        if range_rate < 0:
+            r0_h2o = self.r0_in
+        else:
+            r0_h2o = self.r0_out
+
+        if self.element == 'CO2':
+            r0_sec= float(self.r0_co2)
+            n = 2
+        elif self.element == 'CO':
+            r0_sec = float(self.r0_co)
+            n = 2
+        else:
+            print('NO ELEMENT MATCH')
+
+        C = self.C.item()
+        B = 1e-2
+
+        S1 = 1 / (1 + np.exp(-(r_au - r0_h2o)/(1e-2))) 
+        S2 = 1 / (1 + np.exp(-(r_au - r0_sec)/(1e-2))) 
+        A = (1-S1)*1/r_au**2.3 + C*S1*1/r_au**n
+
+        dS1_dr = (1/B)*S1*(1-S1)
+        dS2_dr = (1/B)*S2*(1-S2)
+
+        dA_dr = dS1_dr*(C*(r_au**(-n)) - r_au**(-2.3)) - 2.3*(1-S1)*(r_au**(-3.3)) - n*C*S1*(r_au**(-n-1))
+        dg_dr = dS2_dr*(np.exp(-r_au/B) - A) + (1-S2)*dA_dr - (1/B)*S2*np.exp(-r_au/B)
+
+        dg_dtau =  (-r_prime * dg_dr) / 86400
+
+        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
+
+        da_dtau = rotation_matrix @ acc
+
+        return da_dtau 
+
+ 
+    def get_A1(self):
+        return self.A1
+
+    def set_A1(self, A1):
+        self.A1 = np.array([A1])
+
+    def get_A2(self):
+        return self.A2
+
+    def set_A2(self, A2):
+        self.A2 = np.array([A2])
+
+    def get_A3(self):
+        return self.A3
+
+    def set_A3(self, A3):
+        self.A3 = np.array([A3])
+
+    def get_custom_C(self):
+        return self.C
+
+    def set_custom_C(self, estimated_C):
+        self.C = np.array([estimated_C])    
+
+    def get_tau(self):
+        return self.Dt
+
+    def set_tau(self, Dt):
+        self.Dt = np.array([Dt])
+
+"""
+class PiecewiseMultiAcceleration(AsymmetricMultiAcceleration):
+    def __init__(self, A_init, knots, bodies, target, code_horizons, Dt,
+                 epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out,
+                 r0_CO2, r0_CO, C_init):
+        # A_init = (A1, A2, A3); knots = interior boundaries [s since J2000], ascending
+        super().__init__(A_init[0], A_init[1], A_init[2], bodies, target, code_horizons,
+                         Dt, epoch_start, epoch_end, element,
+                         r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C_init)
+        self.knots = np.asarray(knots, dtype=float)
+        self.n_int = len(self.knots) + 1
+        self.nA = self.nC = self.n_int
+        self.A1_arr = np.full(self.n_int, float(A_init[0]))
+        self.A2_arr = np.full(self.n_int, float(A_init[1]))
+        self.A3_arr = np.full(self.n_int, float(A_init[2]))
+        self.C_arr  = np.full(self.n_int, float(C_init))
+
+    def _activate(self, t):
+        i = int(np.searchsorted(self.knots, t, side="right"))
+        self.A1 = np.array([self.A1_arr[i]])
+        self.A2 = np.array([self.A2_arr[i]])
+        self.A3 = np.array([self.A3_arr[i]])
+        self.C  = np.array([self.C_arr[i]])
+        return i
+
+    # everything that reads A or C needs the active values
+    def compute_acc(self, t):
+        self._activate(t)
+        return super().compute_acc(t)
+
+    def compute_tau_partials(self, t, pos):
+        self._activate(t)
+        return super().compute_tau_partials(t, pos)
+
+    # partials w.r.t. piecewise parameters: 3 x N, one non-zero column
+    def _pw(self, base, t, pos):
+        i = self._activate(t)
+        out = np.zeros((3, self.n_int))
+        out[:, i] = base(t, pos)
+        return out
+
+    def compute_A1_partials_pw(self, t, pos): return self._pw(super().compute_A1_partials, t, pos)
+    def compute_A2_partials_pw(self, t, pos): return self._pw(super().compute_A2_partials, t, pos)
+    def compute_A3_partials_pw(self, t, pos): return self._pw(super().compute_A3_partials, t, pos)
+    def compute_C_partials_pw(self, t, pos):  return self._pw(super().compute_C_partials, t, pos)
+
+    # getters / setters for the vectors of length N
+    def get_A1_pw(self): return self.A1_arr.copy()
+    def get_A2_pw(self): return self.A2_arr.copy()
+    def get_A3_pw(self): return self.A3_arr.copy()
+    def get_C_pw(self):  return self.C_arr.copy()
+    def set_A1_pw(self, v): self.A1_arr = np.asarray(v, dtype=float).copy()
+    def set_A2_pw(self, v): self.A2_arr = np.asarray(v, dtype=float).copy()
+    def set_A3_pw(self, v): self.A3_arr = np.asarray(v, dtype=float).copy()
+    def set_C_pw(self, v):  self.C_arr = np.asarray(v, dtype=float).copy()
+"""
+
+class PiecewiseMultiAcceleration(AsymmetricMultiAcceleration):
+    def __init__(self, A_init, knots, bodies, target, code_horizons, Dt,
+                 epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out,
+                 r0_CO2, r0_CO, C_init, free=None):
+        # free: dict of boolean masks per parameter, length n_int each, e.g.
+        #   {"A1": [False, True], "A2": [True, True], "A3": [True, False], "C": [False, True]}
+        # missing keys -> all intervals free
+        super().__init__(A_init[0], A_init[1], A_init[2], bodies, target, code_horizons,
+                         Dt, epoch_start, epoch_end, element,
+                         r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C_init)
+        self.knots = np.asarray(knots, dtype=float)
+        self.n_int = len(self.knots) + 1
+
+        self.arr = {
+            "A1": np.full(self.n_int, float(A_init[0])),
+            "A2": np.full(self.n_int, float(A_init[1])),
+            "A3": np.full(self.n_int, float(A_init[2])),
+            "C":  np.full(self.n_int, float(C_init)),
+        }
+        free = free or {}
+        self.idx = {}   # interval indices that are free, per parameter
+        for name in self.arr:
+            mask = np.asarray(free.get(name, np.ones(self.n_int, dtype=bool)), dtype=bool)
+            assert mask.shape == (self.n_int,), f"mask for {name} must have length {self.n_int}"
+            self.idx[name] = np.flatnonzero(mask)
+        self.n = {name: len(ix) for name, ix in self.idx.items()}
+        self.nA1, self.nA2, self.nA3, self.nC = (self.n[k] for k in ("A1", "A2", "A3", "C"))
+
+    def _activate(self, t):
+        i = int(np.searchsorted(self.knots, t, side="right"))
+        self.A1 = np.array([self.arr["A1"][i]])
+        self.A2 = np.array([self.arr["A2"][i]])
+        self.A3 = np.array([self.arr["A3"][i]])
+        self.C  = np.array([self.arr["C"][i]])
+        return i
+
+    def compute_acc(self, t):
+        self._activate(t)
+        return super().compute_acc(t)
+
+    def compute_tau_partials(self, t, pos):
+        self._activate(t)
+        return super().compute_tau_partials(t, pos)
+
+    # partials: 3 x n_free, a non-zero column only if the active interval is free
+    def _pw(self, name, base, t, pos):
+        i = self._activate(t)
+        out = np.zeros((3, self.n[name]))
+        j = np.searchsorted(self.idx[name], i)
+        if j < self.n[name] and self.idx[name][j] == i:
+            out[:, j] = base(t, pos)
+        return out
+
+    # super() must be evaluated here, in the method body
+    def compute_A1_partials_pw(self, t, pos): return self._pw("A1", super().compute_A1_partials, t, pos)
+    def compute_A2_partials_pw(self, t, pos): return self._pw("A2", super().compute_A2_partials, t, pos)
+    def compute_A3_partials_pw(self, t, pos): return self._pw("A3", super().compute_A3_partials, t, pos)
+    def compute_C_partials_pw(self, t, pos):  return self._pw("C",  super().compute_C_partials,  t, pos)
+
+    # getters / setters act only on the free entries
+    def _get(self, name): return self.arr[name][self.idx[name]].copy()
+    def _set(self, name, v): self.arr[name][self.idx[name]] = np.asarray(v, dtype=float)
+
+    def get_A1_pw(self): return self._get("A1")
+    def get_A2_pw(self): return self._get("A2")
+    def get_A3_pw(self): return self._get("A3")
+    def get_C_pw(self):  return self._get("C")
+    def set_A1_pw(self, v): self._set("A1", v)
+    def set_A2_pw(self, v): self._set("A2", v)
+    def set_A3_pw(self, v): self._set("A3", v)
+    def set_C_pw(self, v):  self._set("C", v)

@@ -40,6 +40,22 @@ class Configuration:
             bodies_to_create, global_frame_origin, global_frame_orientation
         )
 
+        # check if there is any body for which the barycenter is reqired instead of the standard body mass and location
+        bodies_barycenter = self.config['bodies_barycenter']
+        # if so then modify the settings of that body to have the settings relative to the barycenter instead
+        if not bodies_barycenter == None:
+            for el in bodies_barycenter:
+                barycenter_name = f"{el} Barycenter"
+                settings = body_settings.get(el)
+                settings.ephemeris_settings = environment_setup.ephemeris.direct_spice(
+                    global_frame_origin,
+                    global_frame_orientation,
+                    barycenter_name,
+                )
+                settings.gravity_field_settings = (
+                    environment_setup.gravity_field.central_spice(barycenter_name)
+                )            
+
         # transform the start and end epochs in UTC time strings 
         j2000_tdb = Time("2000-01-01T12:00:00", scale="tdb")
         start_tdb = (j2000_tdb + np.asarray(self.start - 120*86400) * u.s) 
@@ -57,7 +73,6 @@ class Configuration:
 
             # define the ephemeris 
             # add ephemeris 
-            body_settings.add_empty_settings(str(self.target))
             step_min = horizons_step_extra        # make this as small as you like (whole minutes)
             max_rows = 50_000       # stay safely below the Horizons row limit per query
 
@@ -132,7 +147,7 @@ class Configuration:
             .iloc[18:] # the first 18 rows contain comets, which are omitted
             .assign(NUM=lambda x: np.int32(x.NUM))
             .query("(MASS > @min_asteroid_mass)") # filter relevant bodies
-            .query("NUM != [1, 4]") # remove Ceres and Vesta which are retrieved through spice kernel
+            .query("NUM != [50]") # remove a random asteroid with low mass just not to have this field empty (scared it might break)
             .loc[:, ["NUM", "DESIGNATION", "DIAM", "DYN", "MASS"]]
         )
         asteroids = simda.NUM.to_list()
@@ -143,7 +158,6 @@ class Configuration:
             body_settings.add_empty_settings(str(code))
 
             # add ephemeris 
-            body_settings.add_empty_settings(str(self.target))
             step_min = horizons_step_extra         # <- make this as small as you like (whole minutes)
             max_rows = 50_000       # stay safely below the Horizons row limit per query
 
@@ -284,6 +298,7 @@ class Configuration:
                 elif setting_type == 'gravitational_parameter': 
                     body_settings.get(body).gravity_field_settings.gravitational_parameter  = float(setting)#environment_setup.gravity_field.central(float(setting)) # this should be a float
 
+        """
         # add Earth shape and gravity model, common to all cases 
         body_settings.get("Earth").shape_settings = (
             environment_setup.shape.oblate_spherical_spice()
@@ -292,6 +307,7 @@ class Configuration:
         body_settings.get("Earth").gravity_field_settings.associated_reference_frame = (
             "ITRS"
         )
+        """
 
         # create the Bodies objects with all the updated and complete settings 
         bodies = environment_setup.create_system_of_bodies(body_settings)
