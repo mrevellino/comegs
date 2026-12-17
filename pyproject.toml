@@ -1,13 +1,23 @@
 [build-system]
-requires = [
-    "setuptools",
-]
+requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "comegs"
 version = "0.0.1"
+description = "Tools for comet dynamics and orbit modeling"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "numpy",
+    "pandas",
+    "astropy",
+    "astroquery",
+    "scipy",
 ]
 
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "build",
+]
