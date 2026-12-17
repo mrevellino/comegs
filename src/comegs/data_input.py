@@ -106,7 +106,7 @@ class Observations:
                 # extract extra points from JPL Horizons
                 if len(state_history.keys()) < 6: 
                     # relate the satellite obs code to their identification in JPL Horizons 
-                    satellite_dict = {'250' :'-48', '339': '-143', '338':'-255', '28':'-28', '274':'-170'}
+                    satellite_dict = {'250' :'-48', '339': '-143', '338':'-255', '332':'-28', '274':'-170'}
                     for i in range(7-len(state_history.keys())):
                         query_time = float(time_tdb) + i*10000
                         # retrieve the state directly wrt Horizons 
