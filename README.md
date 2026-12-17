@@ -24,8 +24,20 @@ need to create a separate environment for COMEGS.
 
 ## Installation
 
-Activate the environment where TudatPy is installed, then install COMEGS:
+Install COMEGS into the same Python environment where TudatPy is installed.
+You do not need to create a separate environment for COMEGS. Follow the
+[TudatPy installation guide](https://docs.tudat.space/en/latest/getting-started/installation.html)
+to install TudatPy if your chosen environment does not have it yet.
+
+After COMEGS is published to PyPI, install it with:
 
 ```bash
 conda activate <your-existing-tudat-environment>
 python -m pip install comegs
+```
+
+Until it is published, install it from a local checkout:
+
+```bash
+python -m pip install .
+```
