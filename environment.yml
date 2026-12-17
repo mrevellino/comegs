@@ -1,0 +1,15 @@
+# CI and maintainer environment. Package users do not need to create this env;
+# they can install COMEGS with pip into an environment that already has TudatPy.
+name: comegs-ci
+channels:
+  - tudat-team
+  - conda-forge
+dependencies:
+  - python=3.10
+  - tudatpy
+  - numpy
+  - pandas
+  - astropy
+  - astroquery
+  - scipy
+  - pip
