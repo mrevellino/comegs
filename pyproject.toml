@@ -21,3 +21,7 @@ test = [
     "pytest",
     "build",
 ]
+docs = [
+    "sphinx", 
+    "sphinx-rtd-theme"
+]

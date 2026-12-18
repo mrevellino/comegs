@@ -15,6 +15,9 @@ K_B = 1.380649e-23
 S_SUN = 1361.0
 
 class Acceleration: 
+    """
+    General acceleration class, parent class for the different implemented models. 
+    """
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end):
         self.A1 = np.array([A1])
         self.A2 = np.array([A2])
@@ -29,6 +32,13 @@ class Acceleration:
         self._cached_value = None 
 
     def fake_comet_settings(self, current_time):
+        """
+        Definition of the fake_comet body, which allows to retrieve the state of the comet at 
+        pasrt or future epochs, as needed when Dt is different from 0. 
+        The creation of this body relies on Ephemeris retrieved from Horizons, and is therefore
+        an approximation of the real position of the body. 
+        This function is used internally by the different acceleration models iomplemented.
+        """
         bodies_to_create = [
             "Sun",
             "Mercury",
@@ -163,6 +173,12 @@ class Acceleration:
         return bodies_fakecomet    
 
     def get_cartesian_state(self, current_time):
+        """
+        Function to retrieve the Sun-centric cartesian state of the body at the specified epoch. 
+        If possible retrieves the state from the target body ephemerides. Othewise is the state 
+        is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which 
+        are downloaded from JPL Horizons.
+        """
         if self.Dt.item() != 0:
             if (self.start - 100) <= current_time <= (self.start + 100) or self._cached_value is None:
                 self._cached_value = self.fake_comet_settings(current_time)
@@ -175,12 +191,31 @@ class Acceleration:
         return cartesian_state         
 
 class MarsdenAcceleration(Acceleration): 
+    """
+    Definition of the Marsden acceleration model. 
+    
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :param target: ID of the estimated body 
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit 
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    """
     def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end):
         # inheritance from the Acceleration class 
         super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
         self.custom_values = np.array([A1, A2, A3])
 
     def compute_acc(self, current_time):
+        """
+        Computes the value of the acceleration at the current time
+        :param current_time: time at the current estimation step 
+
+        :return acc_inertial: value of the acceleration in the inertial reference frame [m/s^2]
+        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
         rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
         helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
@@ -207,6 +242,12 @@ class MarsdenAcceleration(Acceleration):
     
     # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
     def compute_A1_partials(self, current_time, current_pos):
+        """
+        Computes the partial derivative of the acceleration wrt to the A1 parameter 
+        :param current_time: time at the current estimation step 
+        :param current_pos: carteisan position at the current estimation step
+        :returns partial_derivative: derivative of the acceleration wrt A1
+        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
         position = cartesian_state[:3]
         velocity = cartesian_state[3:]
@@ -232,6 +273,12 @@ class MarsdenAcceleration(Acceleration):
         return vector
 
     def compute_A2_partials(self, current_time, current_pos):
+        """
+        Computes the partial derivative of the acceleration wrt to the A2 parameter 
+        :param current_time: time at the current estimation step 
+        :param current_pos: carteisan position at the current estimation step
+        :returns partial_derivative: derivative of the acceleration wrt A2
+        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
         position = cartesian_state[:3]
         velocity = cartesian_state[3:]
@@ -257,6 +304,12 @@ class MarsdenAcceleration(Acceleration):
         return vector
 
     def compute_A3_partials(self, current_time, current_pos):
+        """
+        Computes the partial derivative of the acceleration wrt to the A3 parameter 
+        :param current_time: time at the current estimation step 
+        :param current_pos: carteisan position at the current estimation step
+        :returns partial_derivative: derivative of the acceleration wrt A3
+        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
         position = cartesian_state[:3]
         velocity = cartesian_state[3:]
@@ -281,32 +334,13 @@ class MarsdenAcceleration(Acceleration):
 
         return vector
 
-    def compute_parameter_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-        
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-        #rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        g_r = 0.1112620426*((r_au/2.808)**(-2.15))*((1+(r_au/2.808)**5.093)**(-4.6142))
-
-        matrix = np.array([np.array([g_r*R[0],  g_r*T[0], g_r*N[0]]), np.array([g_r*R[1],  g_r*T[1], g_r*N[1]]), np.array([g_r*R[2],  g_r*T[2], g_r*N[2]])])
-
-        return matrix 
-
     def compute_tau_partials(self, current_time, current_pos):
+        """
+        Computes the partial derivative of the acceleration wrt to the Dt parameter 
+        :param current_time: time at the current estimation step 
+        :param current_pos: carteisan position at the current estimation step
+        :returns partial_derivative: derivative of the acceleration wrt Dt
+        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
         rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
         helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
@@ -338,33 +372,55 @@ class MarsdenAcceleration(Acceleration):
         return da_dtau 
 
     def get_A1(self):
+        """
+        Retrieves the current value of A1
+        :return A1: value of A1 [m/s^2]
+        """
         return self.A1
 
     def set_A1(self, A1):
+        """
+        Overwrites the value of A1 with the current estimate
+        """
         self.A1 = np.array([A1])
 
     def get_A2(self):
+        """
+        Retrieves the current value of A2
+        :return A2: value of A2 [m/s^2]
+        """
         return self.A2
 
     def set_A2(self, A2):
+        """
+        Overwrites the value of A2 with the current estimate
+        """
         self.A2 = np.array([A2])
 
     def get_A3(self):
+        """
+        Retrieves the current value of A3
+        :return A3: value of A3 [m/s^2]
+        """
         return self.A3
 
     def set_A3(self, A3):
+        """
+        Overwrites the value of A3 with the current estimate
+        """
         self.A3 = np.array([A3])
 
-    def get_custom_parameters(self):
-        return self.custom_values
-
-    def set_custom_parameters(self, custom_parameters):
-        self.custom_values = custom_parameters
-
     def get_tau(self):
+        """
+        Retrieves the current value of Dt
+        :return Dt: value of Dt [m/s^2]
+        """
         return self.Dt
 
     def set_tau(self, Dt):
+        """
+        Overwrites the value of Dt with the current estimate
+        """
         self.Dt = np.array([Dt])
 
 class COMarsdenAcceleration(Acceleration): 

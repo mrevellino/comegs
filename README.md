@@ -29,15 +29,24 @@ You do not need to create a separate environment for COMEGS. Follow the
 [TudatPy installation guide](https://docs.tudat.space/en/latest/getting-started/installation.html)
 to install TudatPy if your chosen environment does not have it yet.
 
-After COMEGS is published to PyPI, install it with:
-
-```bash
-conda activate <your-existing-tudat-environment>
-python -m pip install comegs
-```
-
-Until it is published, install it from a local checkout:
+Install it from a local checkout:
 
 ```bash
 python -m pip install .
 ```
+
+## Documentation and API reference
+
+The full Sphinx API reference can be built locally from the source checkout. 
+First activate the Python environment that contains TudatPy, then, from the root 
+of the checkout, install the docs tools and COMEGS in editable mode:
+
+```bash
+python -m pip install -e ".[docs]"
+python -m sphinx -b html docs docs/_build/html
+```
+
+Open `docs/_build/html/index.html` in a web browser to read the generated
+reference. Building it requires the checkout, its `docs/` directory, and an
+environment where COMEGS and its dependencies, including TudatPy, can be
+imported.

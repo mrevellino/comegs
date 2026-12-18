@@ -1,3 +1,4 @@
+README.md
 pyproject.toml
 src/comegs/__init__.py
 src/comegs/accelerations.py
@@ -7,4 +8,6 @@ src/comegs/integrator.py
 src/comegs.egg-info/PKG-INFO
 src/comegs.egg-info/SOURCES.txt
 src/comegs.egg-info/dependency_links.txt
+src/comegs.egg-info/requires.txt
 src/comegs.egg-info/top_level.txt
+tests/test_package.py
