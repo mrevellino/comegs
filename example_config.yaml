@@ -1,0 +1,115 @@
+horizons_code : '99942'
+
+epoch_integration : 2453311.5
+
+numerical : 
+  propagator : propagation_setup.propagator.cowell
+  integrator : 
+    coefficients : propagation_setup.integrator.CoefficientSets.rkf_78
+    stepsize : 10000
+
+system_of_bodies:
+  # global frame for the whole environment
+  frame:
+    global_frame_origin : SSB
+    global_frame_orientation : J2000
+
+  # JPL Horizons queries (all optional, defaults shown); steps in minutes.
+  # If step_* are omitted the arguments of system_of_bodies() are used
+  horizons:
+    padding_days : 120 # buffer wrt the start and end epoch to make sure ephemeris are available 
+    max_rows : 50000 # max row for the query 
+    refplane : earth # references plane for the queries, always needs to be "earth"
+    step_extra : 1440 # step of the query for the extra bodies and asteroids, in minutes 
+    step_target : 60 # step of the query for the target, in minutes 
+
+  # spice-available bodies to be created in the environment
+  bodies: 
+    - Sun
+    - Mercury 
+    - Venus 
+    - Earth 
+    - Mars 
+    - Jupiter 
+    - Saturn 
+    - Uranus 
+    - Neptune 
+    - Moon 
+
+  # bodies for which the barycenter settings are used instead (optional): remove the block to disable
+  bodies_barycenter:
+    - Mars
+    - Jupiter 
+    - Saturn
+    - Uranus 
+    - Neptune
+
+  # perturbations from massive asteroids (optional): remove the block to disable
+  asteroids : 
+    min_mass : 13e18          # kg
+    timeout : 60              # s, SBDB query timeout
+    exclude : []              # designations to leave out; the target is excluded automatically (e.g. if you are doing orbit estimation of 
+                              # one of the included asteroids, take it away to not apply its own perturbation on itsefl)
+
+  # perturbations from extra bodies (optional): remove block to disable 
+  #horizons id : mass in kg
+  extra_bodies : 
+    '999' : 1.3025e22         # Pluto
+
+  # precise Earth model, e.g. for radar residuals (optional): remove block to disable 
+  earth_model:
+    gm_scaling:
+      L_B: 1.550519768e-8
+      L_G: 6.969290134e-10
+    shape:
+      equatorial_radius: 6378137.0
+      inverse_flattening: 298.257223563
+    rotation_model:
+      iau_convention: iau_2006
+      base_frame: J2000
+    gravity_field_frame: ITRS
+
+  # ground stations on Earth (optional): enables the creation of the needed ground stations
+  # either use Tudat's automatic functions for the listed categories or create your own custom ground station
+  ground_stations:
+    optical_telescopes: true
+    radio_telescopes: false
+    dsn: true
+    evn: false
+    custom:
+      MYSTATION:
+        altitude: 100.0       # m
+        latitude: 52.00667    # deg
+        longitude: 4.35556    # deg
+
+  # generic per-body modifications (optional), applied after everything above
+  body_settings:
+    # change the value of the gravitational parameter of a body 
+    gravitational_parameter:
+      Sun: 1.32712440041279419e20          # m^3/s^2
+    # apply radiation pressure settings to a body (e.g. Ceres)
+    radiation_pressure_settings:
+       '1': environment_setup.radiation_pressure.cannonball_radiation_target(effective_area = 1.0e3, 
+                                                                                radiation_pressure_coefficient = 1.2,
+                                                                                occulting_bodies = {'Sun': ['Earth']})
+
+acceleration_model:
+  # applied to every body of the environment (spice bodies, extra bodies, asteroids)
+  # that has no explicit entry below
+  default:
+    - propagation_setup.acceleration.point_mass_gravity()
+
+  # explicit per-body accelerations, replacing the default for that body;
+  # use [] to switch a body off
+  accelerations:
+    Sun:
+      - propagation_setup.acceleration.point_mass_gravity()
+      - propagation_setup.acceleration.relativistic_correction(use_schwarzschild=True)
+      # - propagation_setup.acceleration.custom_acceleration(nongrav_acc.compute_acc)
+      - propagation_setup.acceleration.yarkovsky(0.0)
+      - propagation_setup.acceleration.marsden(self.target)
+    Earth:
+       - propagation_setup.acceleration.spherical_harmonic_gravity(6,6)
+
+  # bodies of the environment that should not perturb the target at all (optional)
+  exclude: []
