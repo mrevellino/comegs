@@ -5,6 +5,7 @@ from tudatpy.constants import GRAVITATIONAL_CONSTANT
 from tudatpy.dynamics import simulator
 
 # other useful modules
+import warnings
 import numpy as np
 from astropy import units as u
 from scipy.special import expit
@@ -14,11 +15,37 @@ SIGMA_SB = 5.670374419e-8
 K_B = 1.380649e-23
 S_SUN = 1361.0
 
+def foo(value, bar):
+    """Some function
+    
+    :param value: description
+    :param bar: soooo
+    """
+
 class Acceleration: 
     """
     General acceleration class, parent class for the different implemented models. 
+
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: floa
     """
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end):
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end):
         self.A1 = np.array([A1])
         self.A2 = np.array([A2])
         self.A3 = np.array([A3])
@@ -34,10 +61,12 @@ class Acceleration:
     def fake_comet_settings(self, current_time):
         """
         Definition of the fake_comet body, which allows to retrieve the state of the comet at 
-        pasrt or future epochs, as needed when Dt is different from 0. 
-        The creation of this body relies on Ephemeris retrieved from Horizons, and is therefore
-        an approximation of the real position of the body. 
-        This function is used internally by the different acceleration models iomplemented.
+        past or future epochs, as needed when Dt is different from 0. 
+        The creation of this body relies on a propagation of the current state to past or
+        future epochs without the non gravitational acceelration, and is therefore an approximation 
+        of the real position of the body. 
+
+        This function is used internally by the different acceleration models implemented.
         """
         bodies_to_create = [
             "Sun",
@@ -98,10 +127,6 @@ class Acceleration:
             "Uranus": [propagation_setup.acceleration.point_mass_gravity()],
             "Neptune": [propagation_setup.acceleration.point_mass_gravity()],
         }
-
-        # # For each asteroid + Pluto, Titania and Triton we create a point mass gravity.
-        # asteroid_accelerations = {str(num):[propagation_setup.acceleration.point_mass_gravity()] for num in self.asteroids}
-        # extra_accelerations = {str(num):[propagation_setup.acceleration.point_mass_gravity()] for num in self.extra_bodies}
 
         acceleration_settings_fakecomet = {"fake_comet" : {**accelerations}}
 
@@ -167,9 +192,6 @@ class Acceleration:
             'J2000')
         bodies_fakecomet = environment_setup.create_system_of_bodies(body_settings_fakecomet)
 
-        # self.bodies_fakecomet = bodies_fakecomet
-        # bodies_fakecomet = environment_setup.create_system_of_bodies(body_settings_fakecomet)
-
         return bodies_fakecomet    
 
     def get_cartesian_state(self, current_time):
@@ -193,29 +215,53 @@ class Acceleration:
 class MarsdenAcceleration(Acceleration): 
     """
     Definition of the Marsden acceleration model. 
-    
+    The acceleration in the RSW frame is (A1, A2, A3)*g(r), with r the heliocentric distance in au and
+    g(r) = alpha*(r/r0)**(-m)*(1 + (r/r0)**n)**(-k).
+
     :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
     :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
     :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
-    :param bodies: Tudat's system of bodies needed for the estimation
-    :param target: ID of the estimated body 
-    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit 
+    :type A3: float
     :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+
     :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
     :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param model: "standard" (default, H2O-driven), "CO" (CO-driven), or a dict with the keys alpha, r0, m, n, k
+    (all float) for a user-defined law
+    :type model: str or dict
     """
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end):
+    MODELS = {
+        "standard": dict(alpha=0.1112620426, r0=2.808, m=2.15, n=5.093, k=4.6142),
+        "CO": dict(alpha=0.04083733261, r0=5, m=2, n=3, k=2.6),
+    }
+
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, model="standard"):
         # inheritance from the Acceleration class 
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
-        self.custom_values = np.array([A1, A2, A3])
+        super().__init__(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end)
+
+        if isinstance(model, str):
+            if model not in self.MODELS:
+                raise ValueError(f"model must be one of {list(self.MODELS)} or a dict, got {model!r}")
+            model = self.MODELS[model]
+        self.alpha = model["alpha"]
+        self.r0 = model["r0"]
+        self.m = model["m"]
+        self.n = model["n"]
+        self.k = model["k"]
 
     def compute_acc(self, current_time):
-        """
-        Computes the value of the acceleration at the current time
-        :param current_time: time at the current estimation step 
-
-        :return acc_inertial: value of the acceleration in the inertial reference frame [m/s^2]
-        """
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
         rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
         helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
@@ -225,11 +271,11 @@ class MarsdenAcceleration(Acceleration):
             helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
         r_au = helio_distance.to(u.au).value 
 
-        alpha =  0.1112620426
-        r0 = 2.808
-        m = 2.15
-        n = 5.093
-        k = 4.6142
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
 
         g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
 
@@ -242,219 +288,6 @@ class MarsdenAcceleration(Acceleration):
     
     # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
     def compute_A1_partials(self, current_time, current_pos):
-        """
-        Computes the partial derivative of the acceleration wrt to the A1 parameter 
-        :param current_time: time at the current estimation step 
-        :param current_pos: carteisan position at the current estimation step
-        :returns partial_derivative: derivative of the acceleration wrt A1
-        """
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-        g_r = 0.1112620426*((r_au/2.808)**(-2.15))*((1+(r_au/2.808)**5.093)**(-4.6142))
-
-        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
-
-        return vector
-
-    def compute_A2_partials(self, current_time, current_pos):
-        """
-        Computes the partial derivative of the acceleration wrt to the A2 parameter 
-        :param current_time: time at the current estimation step 
-        :param current_pos: carteisan position at the current estimation step
-        :returns partial_derivative: derivative of the acceleration wrt A2
-        """
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-        g_r = 0.1112620426*((r_au/2.808)**(-2.15))*((1+(r_au/2.808)**5.093)**(-4.6142))
-
-        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
-
-        return vector
-
-    def compute_A3_partials(self, current_time, current_pos):
-        """
-        Computes the partial derivative of the acceleration wrt to the A3 parameter 
-        :param current_time: time at the current estimation step 
-        :param current_pos: carteisan position at the current estimation step
-        :returns partial_derivative: derivative of the acceleration wrt A3
-        """
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-        g_r = 0.1112620426*((r_au/2.808)**(-2.15))*((1+(r_au/2.808)**5.093)**(-4.6142))
-
-        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
-
-        return vector
-
-    def compute_tau_partials(self, current_time, current_pos):
-        """
-        Computes the partial derivative of the acceleration wrt to the Dt parameter 
-        :param current_time: time at the current estimation step 
-        :param current_pos: carteisan position at the current estimation step
-        :returns partial_derivative: derivative of the acceleration wrt Dt
-        """
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
-        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        
-        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
-
-        alpha =  0.1112620426
-        r0 = 2.808
-        m = 2.15
-        n = 5.093
-        k = 4.6142
-
-        # transform in au and au/day
-        position = (cartesian_state[:3] * u.m).to_value(u.au)
-        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
-        dg_dtau = (g_r / r_au) * r_prime * (m + (k*n*(r_au/r0)**n)/(1 + (r_au/r0)**n)) / 86400
-
-        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
-
-        da_dtau = rotation_matrix @ acc
-
-        return da_dtau 
-
-    def get_A1(self):
-        """
-        Retrieves the current value of A1
-        :return A1: value of A1 [m/s^2]
-        """
-        return self.A1
-
-    def set_A1(self, A1):
-        """
-        Overwrites the value of A1 with the current estimate
-        """
-        self.A1 = np.array([A1])
-
-    def get_A2(self):
-        """
-        Retrieves the current value of A2
-        :return A2: value of A2 [m/s^2]
-        """
-        return self.A2
-
-    def set_A2(self, A2):
-        """
-        Overwrites the value of A2 with the current estimate
-        """
-        self.A2 = np.array([A2])
-
-    def get_A3(self):
-        """
-        Retrieves the current value of A3
-        :return A3: value of A3 [m/s^2]
-        """
-        return self.A3
-
-    def set_A3(self, A3):
-        """
-        Overwrites the value of A3 with the current estimate
-        """
-        self.A3 = np.array([A3])
-
-    def get_tau(self):
-        """
-        Retrieves the current value of Dt
-        :return Dt: value of Dt [m/s^2]
-        """
-        return self.Dt
-
-    def set_tau(self, Dt):
-        """
-        Overwrites the value of Dt with the current estimate
-        """
-        self.Dt = np.array([Dt])
-
-class COMarsdenAcceleration(Acceleration): 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons,Dt, epoch_start, epoch_end):
-        # inheritance from the Acceleration class 
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
-
-    def compute_acc(self, current_time):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
-        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-
-        r_au = helio_distance.to(u.au).value 
-
-        alpha =  0.04083733261
-        r0 = 5
-        m = 2
-        n = 3
-        k = 2.6
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        acc = np.array([self.A1.item() * g_r, self.A2.item()*g_r, self.A3.item()*g_r])
-
-        # return the acceleration in the cartesian inertial frame instead of the rsw 
-        acc_inertial = rotation_matrix @ acc.tolist() 
-
-        return acc_inertial 
-    
-    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
-    def compute_A1_partials(self, current_time, current_pos):
         cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
         position = cartesian_state[:3]
         velocity = cartesian_state[3:]
@@ -474,11 +307,12 @@ class COMarsdenAcceleration(Acceleration):
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
 
-        alpha =  0.04083733261
-        r0 = 5
-        m = 2
-        n = 3
-        k = 2.6
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
         g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
 
         vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
@@ -505,11 +339,12 @@ class COMarsdenAcceleration(Acceleration):
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
 
-        alpha =  0.04083733261
-        r0 = 5
-        m = 2
-        n = 3
-        k = 2.6
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
         g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
 
         vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
@@ -536,11 +371,12 @@ class COMarsdenAcceleration(Acceleration):
         # r is in meters, in the formula it has to be in au - use astropy for the conversion
         r_au = r.to(u.au).value
 
-        alpha =  0.04083733261
-        r0 = 5
-        m = 2
-        n = 3
-        k = 2.6
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
+
         g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
 
         vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
@@ -558,11 +394,11 @@ class COMarsdenAcceleration(Acceleration):
         
         r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
 
-        alpha =  0.04083733261
-        r0 = 5
-        m = 2
-        n = 3
-        k = 2.6
+        alpha =  self.alpha
+        r0 = self.r0
+        m = self.m
+        n = self.n
+        k = self.k
 
         # transform in au and au/day
         position = (cartesian_state[:3] * u.m).to_value(u.au)
@@ -602,11 +438,69 @@ class COMarsdenAcceleration(Acceleration):
 
     def set_tau(self, Dt):
         self.Dt = np.array([Dt])
+
+class COMarsdenAcceleration(MarsdenAcceleration): 
+    """
+    Deprecated: use MarsdenAcceleration(..., model="CO").
+    Marsden acceleration with the CO-driven law.
+
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    """
+    def __init__(self, A1, A2, A3, Dt,bodies, target, code_horizons, epoch_start, epoch_end):
+        warnings.warn('COMarsdenAcceleration is deprecated and will be removed in a future release; '
+                      'use MarsdenAcceleration(..., model="CO") instead.', DeprecationWarning, stacklevel=2)
+        super().__init__(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, model="CO")
 
 class RevellinoAcceleration(Acceleration): 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, n, r0):
+    """
+    Definition of the Revellino acceleration model.
+    The acceleration in the RSW frame is (A1, A2, A3)*g(r), with
+    g(r) = (1 - S)*r**(-n) + S*exp(-r/B), with S = 1/(1 + exp(-(r - r0)/B)), r in au and B = 1e-2 au,
+    i.e. a power law that is switched off at the distance r0.
+
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param n: exponent of the power law [-]
+    :type n: float
+    :param r0: distance at which the power law is switched off [au]
+    :type r0: float
+    """
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, n, r0):
         # inheritance from the Acceleration class 
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        super().__init__(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end)
         self.n = np.array([n])
         self.r0 = np.array([r0]) 
 
@@ -765,8 +659,6 @@ class RevellinoAcceleration(Acceleration):
         r_prime = np.dot(position,velocity)/np.linalg.norm(position)
 
         dS_dr = (1/B)*S*(1-S)
-
-        #dg_dr = ((-dS_dr*(1/r_au**n)) - (n*(r_au**(-n-1))*(1-S)))*(S*np.exp(-r_au/B)) + ((dS_dr*np.exp(-r_au/B)) - (S*np.exp(-r_au/B))/B)*(1-S)/(r_au**n)
         
         dg_dr = dS_dr*(np.exp(-r_au/B) - 1/r_au**n) - (n*(1-S)/(r_au**(n+1))) - (S/B)*np.exp(-r_au/B)
 
@@ -844,13 +736,49 @@ class RevellinoAcceleration(Acceleration):
         return self.n
 
     def set_n(self, n):
-        self.Dt = np.array([n])
+        self.n = np.array([n])
 
 class MultiAcceleration(Acceleration):
+    """
+    Definition of the multi-volatile acceleration model (H2O + CO2 or CO).
+    The acceleration in the RSW frame is (A1, A2, A3)*g(r), with
+    g(r) = (1 - S2)*((1 - S1)*r**(-p) + C*S1*r**(-2)) + S2*exp(-r/B), with r in au and S1, S2 sigmoids of width B
+    (as in RevellinoAcceleration) switching at the H2O distance and at the distance of the secondary volatile.
+    Here p = 2.3 and B = 1e-2 au.
 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C):
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param element: secondary volatile, either "CO2" or "CO"
+    :type element: str
+    :param r0_h2O: heliocentric distance at which the H2O term switches off [au]
+    :type r0_h2O: float
+    :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+    :type r0_CO2: float
+    :param r0_CO: heliocentric distance at which the CO term switches off [au]
+    :type r0_CO: float
+    :param C: relative strength of the secondary-volatile term [-]
+    :type C: float
+    """
+
+    def __init__(self, A1, A2, A3,  Dt, bodies, target, code_horizons,epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C):
         
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        super().__init__(A1, A2, A3, Dt,  bodies, target, code_horizons, epoch_start, epoch_end)
 
         self.element = element 
         self.r0_h2o = np.array([r0_h2O])
@@ -1152,236 +1080,82 @@ class MultiAcceleration(Acceleration):
     def set_r0h2o(self, r0_h2o):
         self.r0_h2o = np.array([r0_h2o])
 
-class CustomMarsdenAcceleration(Acceleration): 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, alpha, k, m, n, r0):
-        # inheritance from the Acceleration class 
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
-        self.custom_values = np.array([A1, A2, A3])
-        self.alpha = alpha 
-        self.k = k 
-        self.m = m 
-        self.n =n 
-        self.r0 = r0
+class CustomMarsdenAcceleration(MarsdenAcceleration): 
+    """
+    Deprecated: use MarsdenAcceleration(..., model=dict(alpha=..., r0=..., m=..., n=..., k=...)).
+    Marsden acceleration with the user-defined law g(r) = alpha*(r/r0)**(-m)*(1 + (r/r0)**n)**(-k).
 
-    def compute_acc(self, current_time):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
-        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        r_au = helio_distance.to(u.au).value 
-
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        acc = np.array([self.A1.item() * g_r, self.A2.item()*g_r, self.A3[0].item()*g_r])
-  
-        # return the acceleration in the cartesian inertial frame instead of the rsw 
-        acc_inertial = rotation_matrix @ acc.tolist() 
-
-        return acc_inertial 
-    
-    # define function to compute separate partials fro A1, A2, A3 such that they can be estimated separately 
-    def compute_A1_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        vector = np.array([g_r*R[0],  g_r*R[1], g_r*R[2]])
-
-        return vector
-
-    def compute_A2_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        vector = np.array([g_r*T[0],  g_r*T[1], g_r*T[2]])
-
-        return vector
-
-    def compute_A3_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        vector = np.array([g_r*N[0],  g_r*N[1], g_r*N[2]])
-
-        return vector
-
-    def compute_parameter_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state
-        position = cartesian_state[:3]
-        velocity = cartesian_state[3:]
-        position_norm = np.linalg.norm(position)
-
-        R = position/position_norm 
-        h = np.cross(position, velocity)
-        h_norm = np.linalg.norm(h)
-        N = h/h_norm 
-        T = np.cross(N, R)
-        
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            position_norm = np.linalg.norm(cartesian_state[:3])
-        r = position_norm * u.m
-        # r is in meters, in the formula it has to be in au - use astropy for the conversion
-        r_au = r.to(u.au).value
-        #rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-
-        matrix = np.array([np.array([g_r*R[0],  g_r*T[0], g_r*N[0]]), np.array([g_r*R[1],  g_r*T[1], g_r*N[1]]), np.array([g_r*R[2],  g_r*T[2], g_r*N[2]])])
-
-        return matrix 
-
-    def compute_tau_partials(self, current_time, current_pos):
-        cartesian_state = self.bodies.get(self.target).state - self.bodies.get('Sun').state 
-        rotation_matrix = frame_conversion.rsw_to_inertial_rotation_matrix(cartesian_state)
-        helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        
-        if self.Dt.item() != 0: 
-            cartesian_state = self.get_cartesian_state(current_time)
-            helio_distance = np.linalg.norm(cartesian_state[:3]) * u.m
-        
-        r_au = helio_distance.to(u.au).value # this takes into account the time shift, so it is g(r(t-tau))
-
-        alpha =  self.alpha
-        r0 = self.r0
-        m = self.m
-        n = self.n
-        k = self.k
-
-        # transform in au and au/day
-        position = (cartesian_state[:3] * u.m).to_value(u.au)
-        velocity = (cartesian_state[3:] * u.m / u.s).to_value(u.au / u.day)
-
-        g_r = alpha*((r_au/r0)**(-m))*(1 + (r_au/r0)**n)**(-k)
-        r_prime = np.dot(position,velocity)/np.linalg.norm(position)
-        dg_dtau = (g_r / r_au) * r_prime * (m + (k*n*(r_au/r0)**n)/(1 + (r_au/r0)**n)) / 86400
-
-        acc =  np.array([self.A1.item()*dg_dtau, self.A2.item()*dg_dtau, self.A3.item()*dg_dtau])
-
-        da_dtau = rotation_matrix @ acc
-
-        return da_dtau 
-
-
-    def get_A1(self):
-        return self.A1
-
-    def set_A1(self, A1):
-        self.A1 = np.array([A1])
-
-    def get_A2(self):
-        return self.A2
-
-    def set_A2(self, A2):
-        self.A2 = np.array([A2])
-
-    def get_A3(self):
-        return self.A3
-
-    def set_A3(self, A3):
-        self.A3 = np.array([A3])
-
-    def get_custom_parameters(self):
-        return self.custom_values
-
-    def set_custom_parameters(self, custom_parameters):
-        self.custom_values = custom_parameters
-
-    def get_tau(self):
-        return self.Dt
-
-    def set_tau(self, Dt):
-        self.Dt = np.array([Dt])
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param alpha: normalisation of g(r) [-]
+    :type alpha: float
+    :param k: outer exponent of g(r) [-]
+    :type k: float
+    :param m: inner power-law exponent of g(r) [-]
+    :type m: float
+    :param n: exponent inside the bracket of g(r) [-]
+    :type n: float
+    :param r0: scale distance of g(r) [au]
+    :type r0: float
+    """
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, alpha, k, m, n, r0):
+        warnings.warn('CustomMarsdenAcceleration is deprecated and will be removed in a future release; '
+                      'use MarsdenAcceleration(..., model=dict(alpha=..., r0=..., m=..., n=..., k=...)) instead.',
+                      DeprecationWarning, stacklevel=2)
+        super().__init__(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end,
+                         model=dict(alpha=alpha, r0=r0, m=m, n=n, k=k))
 
 class AsymmetricRevellinoAcceleration(Acceleration): 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, n_in, n_out, r0_in, r0_out):
+    """
+    Definition of the asymmetric Revellino acceleration model: same g(r) as RevellinoAcceleration, but with
+    different (n, r0) before perihelion (heliocentric range rate < 0, 'in') and after it ('out').
+
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param n_in: power-law exponent before perihelion [-]
+    :type n_in: float
+    :param n_out: power-law exponent after perihelion [-]
+    :type n_out: float
+    :param r0_in: switch-off distance before perihelion [au]
+    :type r0_in: float
+    :param r0_out: switch-off distance after perihelion [au]
+    :type r0_out: float
+    """
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, n_in, n_out, r0_in, r0_out):
         # inheritance from the Acceleration class 
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        super().__init__(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end)
         self.n_in = np.array([n_in])
         self.n_out = np.array([n_out])
         self.r0_in = r0_in
@@ -1650,22 +1424,26 @@ class AsymmetricRevellinoAcceleration(Acceleration):
 
 class PiecewiseRevellinoAcceleration(AsymmetricRevellinoAcceleration):
     """
-    AsymmetricRevellinoAcceleration with piecewise-constant A1, A2, A3, r0 (inbound / outbound)
-    and n (inbound / outbound).
+    AsymmetricRevellinoAcceleration with piecewise-constant A1, A2, A3, r0 (inbound / outbound) and
+    n (inbound / outbound).
 
-    A_init      = (A1, A2, A3)
-    knots       = interior boundaries for A1/A2/A3, seconds since J2000, ascending
-    r0_knots    = optional separate interior boundaries for r0 (defaults to `knots`)
-    n_in_knots  = optional interior boundaries for n_in  (default: none -> one value)
-    n_out_knots = optional interior boundaries for n_out (default: none -> one value)
+    n_in only acts before perihelion and n_out only after it, so n_in_knots should all lie before perihelion
+    and n_out_knots all after it. Otherwise some intervals contain no data for that branch, their partials
+    are identically zero and the fit becomes singular.
 
-    n_in only acts before perihelion and n_out only after it, so n_in_knots should all lie
-    before perihelion and n_out_knots all after it. Otherwise some intervals contain no data
-    for that branch, their partials are identically zero and the fit becomes singular.
-
-    All remaining arguments are those of AsymmetricRevellinoAcceleration:
+    :param A_init: initial values (A1, A2, A3) [m/s^2]
+    :type A_init: tuple of float
+    :param knots: interior interval boundaries for A1/A2/A3, ascending, seconds since J2000 [sec]
+    :type knots: list of float or numpy.ndarray
+    :param r0_knots: interior boundaries for r0, default: `knots` [sec]
+    :type r0_knots: list of float or numpy.ndarray, optional
+    :param n_in_knots: interior boundaries for n_in, default: none (one value) [sec]
+    :type n_in_knots: list of float or numpy.ndarray, optional
+    :param n_out_knots: interior boundaries for n_out, default: none (one value) [sec]
+    :type n_out_knots: list of float or numpy.ndarray, optional
+    The remaining arguments are those of AsymmetricRevellinoAcceleration, without A1, A2, A3:
     bodies, target, code_horizons, Dt, epoch_start, epoch_end, n_in, n_out, r0_in, r0_out
-    (r0_in, r0_out, n_in and n_out are the initial values of the piecewise arrays).
+    (n_in, n_out, r0_in and r0_out are the initial values of the piecewise arrays).
     """
 
     def __init__(self, A_init, knots, *args, r0_knots=None, n_in_knots=None, n_out_knots=None, **kwargs):
@@ -1858,10 +1636,45 @@ class PiecewiseRevellinoAcceleration(AsymmetricRevellinoAcceleration):
         raise NotImplementedError("Use set_n_in_pw / set_n_out_pw")
 
 class AsymmetricMultiAcceleration(Acceleration):
+    """
+    Multi-volatile acceleration model with p = 2 and B = 1e-2 au (see MultiAcceleration) and with different
+    H2O switch-off distances before perihelion (range rate < 0, 'in') and after it ('out').
 
-    def __init__(self, A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C):
+    :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+    :type A1: float
+    :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+    :type A2: float
+    :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+    :type A3: float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param element: secondary volatile, either "CO2" or "CO"
+    :type element: str
+    :param r0_h2o_in: H2O switch-off distance before perihelion [au]
+    :type r0_h2o_in: float
+    :param r0_h2o_out: H2O switch-off distance after perihelion [au]
+    :type r0_h2o_out: float
+    :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+    :type r0_CO2: float
+    :param r0_CO: heliocentric distance at which the CO term switches off [au]
+    :type r0_CO: float
+    :param C: relative strength of the secondary-volatile term [-]
+    :type C: float
+    """
+
+    def __init__(self, A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C):
         
-        super().__init__(A1, A2, A3, bodies, target, code_horizons, Dt, epoch_start, epoch_end)
+        super().__init__(A1, A2, A3, Dt,  bodies, target, code_horizons, epoch_start, epoch_end)
 
         self.element = element 
         self.r0_in = r0_h2o_in
@@ -2182,15 +1995,50 @@ class AsymmetricMultiAcceleration(Acceleration):
         self.Dt = np.array([Dt])
 
 class PiecewiseMultiAcceleration(AsymmetricMultiAcceleration):
+    """
+    AsymmetricMultiAcceleration with piecewise-constant A1, A2, A3 and C.
 
-    def __init__(self, A_init, knots, bodies, target, code_horizons, Dt,
+    :param A_init: initial values (A1, A2, A3) [m/s^2]
+    :type A_init: tuple of float
+    :param Dt: time offset of the non-gravitational acceleration [sec]
+    :type Dt: float
+    :param knots: interior interval boundaries, ascending, seconds since J2000 [sec]
+    :type knots: list of float or numpy.ndarray
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param element: secondary volatile, either "CO2" or "CO"
+    :type element: str
+    :param r0_h2o_in: H2O switch-off distance before perihelion [au]
+    :type r0_h2o_in: float
+    :param r0_h2o_out: H2O switch-off distance after perihelion [au]
+    :type r0_h2o_out: float
+    :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+    :type r0_CO2: float
+    :param r0_CO: heliocentric distance at which the CO term switches off [au]
+    :type r0_CO: float
+    :param C_init: initial value of C [-]
+    :type C_init: float
+    :param free: boolean mask per parameter ("A1", "A2", "A3", "C"), length n_int each, selecting the intervals that are
+    estimated, e.g. {"A1": [False, True], "C": [True, False]}; missing keys: all intervals free
+    :type free: dict of str to list of bool, optional
+    """
+
+    def __init__(self, A_init, Dt, knots, bodies, target, code_horizons,
                  epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out,
                  r0_CO2, r0_CO, C_init, free=None):
         # free: dict of boolean masks per parameter, length n_int each, e.g.
         #   {"A1": [False, True], "A2": [True, True], "A3": [True, False], "C": [False, True]}
         # missing keys -> all intervals free
-        super().__init__(A_init[0], A_init[1], A_init[2], bodies, target, code_horizons,
-                         Dt, epoch_start, epoch_end, element,
+        super().__init__(A_init[0], A_init[1], A_init[2], Dt, bodies, target, code_horizons,
+                         epoch_start, epoch_end, element,
                          r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C_init)
         self.knots = np.asarray(knots, dtype=float)
         self.n_int = len(self.knots) + 1
@@ -2255,28 +2103,40 @@ class PiecewiseMultiAcceleration(AsymmetricMultiAcceleration):
     def set_C_pw(self, v):  self._set("C", v)
 
 class RadialThermophysicalAcceleration(Acceleration):
-    """Solar-heating-driven recoil acceleration for a spherical comet.
+    """
+    Solar-heating-driven recoil acceleration for a spherical comet. The surface temperature follows from the
+    energy balance of each facet, the sublimation flux from the Hertz-Knudsen equation, and the recoil is
+    integrated over the illuminated hemisphere with Gauss-Legendre quadrature.
 
-    Parameters
-    ----------
-    radius_m, bulk_density_kg_m3 : float
-        Nucleus radius and bulk density. Hold these fixed or supply external
-        constraints; orbit data alone generally do not identify them separately
-        from the effective activity scale.
-    activity_scale : float
-        Single dimensionless parameter that scales the predicted recoil. This
-        is the recommended orbit-fit parameter; it absorbs active-area fraction
-        and other unresolved momentum-efficiency effects.
-    gas : str
-        Volatile species: "H2O", "CO2", or "CO". Species-specific molecular
-        mass, vapor-pressure law, and latent heat are selected from the hard-coded
-        table below.
-    albedo, emissivity : float
-        Bond albedo and thermal emissivity used in the facet energy balance.
-    Dt : float
-        Passed to Acceleration. Uses the base class's delayed-state behavior.
-    quadrature_order : int
-        Gauss-Legendre integration order over the illuminated hemisphere.
+    :param bodies: Tudat's system of bodies needed for the estimation
+    :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+    :param target: ID of the estimated body
+    :type target: str
+    :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+    :type code_horizons: str
+    :param Dt: time offset of the acceleration [sec]; uses the base class's delayed-state behaviour
+    :type Dt: float
+    :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_start: float
+    :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+    :type epoch_end: float
+    :param radius_m: nucleus radius [m]; hold fixed or supply external constraints, orbit data alone
+    generally cannot separate it from the activity scale
+    :type radius_m: float
+    :param bulk_density_kg_m3: nucleus bulk density [kg/m^3]; same remark as radius_m
+    :type bulk_density_kg_m3: float
+    :param activity_scale: dimensionless scale of the predicted recoil, default 1.0; the recommended
+    orbit-fit parameter, it absorbs active-area fraction and other unresolved momentum-efficiency effects
+    :type activity_scale: float
+    :param albedo: Bond albedo in [0, 1), default 0.04
+    :type albedo: float
+    :param emissivity: thermal emissivity in (0, 1], default 0.9
+    :type emissivity: float
+    :param quadrature_order: Gauss-Legendre order over the illuminated hemisphere, at least 2, default 16
+    :type quadrature_order: int
+    :param gas: volatile species, "H2O" (default), "CO2" or "CO"; selects molecular mass, vapor-pressure
+    law and latent heat from the table in the class
+    :type gas: str
     """
 
     # Hard-coded approximate sublimation properties. Vapor pressure is
@@ -2439,101 +2299,3 @@ class RadialThermophysicalAcceleration(Acceleration):
 
     def set_activity_scale(self, value):
         self.activity_scale = float(np.asarray(value).reshape(-1)[0])
-
-class PiecewiseThermophysicalAcceleration(RadialThermophysicalAcceleration):
-    """Thermophysical recoil with a separately estimated activity scale per interval."""
-
-    def __init__(
-        self,
-        bodies,
-        target,
-        code_horizons,
-        Dt,
-        epoch_start,
-        epoch_end,
-        radius_m,
-        bulk_density_kg_m3,
-        knots,
-        activity_scale_init=1.0,
-        albedo=0.04,
-        emissivity=0.9,
-        quadrature_order=16,
-        gas="H2O",
-    ):
-        super().__init__(
-            bodies=bodies,
-            target=target,
-            code_horizons=code_horizons,
-            Dt=Dt,
-            epoch_start=epoch_start,
-            epoch_end=epoch_end,
-            radius_m=radius_m,
-            bulk_density_kg_m3=bulk_density_kg_m3,
-            activity_scale=1.0,
-            albedo=albedo,
-            emissivity=emissivity,
-            quadrature_order=quadrature_order,
-            gas=gas,
-        )
-
-        self.knots = np.asarray(knots, dtype=float)
-        if self.knots.ndim != 1 or not np.all(np.isfinite(self.knots)):
-            raise ValueError("knots must be a finite 1-D array")
-        if np.any(np.diff(self.knots) <= 0.0):
-            raise ValueError("knots must be strictly ascending")
-
-        n_int = len(self.knots) + 1
-        initial = np.asarray(activity_scale_init, dtype=float)
-        if initial.ndim == 0:
-            initial = np.full(n_int, float(initial))
-        else:
-            initial = initial.reshape(-1)
-            if initial.size != n_int:
-                raise ValueError(
-                    f"activity_scale_init must be scalar or have length {n_int}"
-                )
-        if not np.all(np.isfinite(initial)):
-            raise ValueError("activity scales must be finite")
-
-        self.n_int = n_int
-        self.activity_scale_values = initial.copy()
-        self.activity_scale = float(initial[0])
-        self.custom_values = self.activity_scale_values.copy()
-
-    def _interval_index(self, current_time):
-        # Intervals are (-inf, k0), [k0, k1), ..., [k_last, +inf).
-        return int(np.searchsorted(self.knots, current_time, side="right"))
-
-    def compute_acc(self, current_time):
-        i = self._interval_index(current_time)
-        self.activity_scale = float(self.activity_scale_values[i])
-        return super().compute_acc(current_time)
-
-    def compute_parameter_partials(self, current_time, current_pos=None):
-        """Partials with respect to all interval scales; shape (3, n_int)."""
-        i = self._interval_index(current_time)
-        partials = np.zeros((3, self.n_int), dtype=float)
-        partials[:, i] = self._unit_scale_acceleration(current_time)
-        return partials
-
-    def get_activity_scale(self):
-        return self.activity_scale_values.copy()
-
-    def set_activity_scale(self, values):
-        values = np.asarray(values, dtype=float).reshape(-1)
-        if values.size != self.n_int:
-            raise ValueError(
-                f"expected {self.n_int} activity scales, got {values.size}"
-            )
-        if not np.all(np.isfinite(values)):
-            raise ValueError("activity scales must be finite")
-        self.activity_scale_values = values.copy()
-        self.custom_values = values.copy()
-        self.activity_scale = float(values[0])
-
-    # Keep the base class's general custom-parameter interface consistent too.
-    def get_custom_parameters(self):
-        return self.get_activity_scale()
-
-    def set_custom_parameters(self, custom_parameters):
-        self.set_activity_scale(custom_parameters)
