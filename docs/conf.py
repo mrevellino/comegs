@@ -5,26 +5,34 @@
 
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from importlib.metadata import version as package_version
 
 project = 'COMEGS'
 copyright = '2026, M.M. Revellino'
 author = 'M.M. Revellino'
-release = '0.0.1'
+release = package_version('comegs')
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    "sphinx.ext.autodoc",
-    "sphinx.ext.autosummary",
+    "autoapi.extension",
     "sphinx.ext.napoleon",
 ]
 
-autosummary_generate = True
+# Scan the src-layout package and generate the API pages on every docs build.
+autoapi_type = "python"
+autoapi_dirs = ["../src"]
+autoapi_root = "autoapi"
+autoapi_add_toctree_entry = False
+autoapi_options = [
+    "members",
+    "undoc-members",
+    "inherited-members",
+    "show-inheritance",
+    "show-module-summary",
+]
+autoapi_python_class_content = "both"
 
 templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
@@ -34,5 +42,5 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
-html_theme = 'alabaster'
+html_theme = 'sphinx_rtd_theme'
 html_static_path = ['_static']

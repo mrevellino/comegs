@@ -1,0 +1,1813 @@
+comegs.accelerations
+====================
+
+.. py:module:: comegs.accelerations
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   comegs.accelerations.AU_M
+   comegs.accelerations.SIGMA_SB
+   comegs.accelerations.K_B
+   comegs.accelerations.S_SUN
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   comegs.accelerations.Acceleration
+   comegs.accelerations.MarsdenAcceleration
+   comegs.accelerations.COMarsdenAcceleration
+   comegs.accelerations.RevellinoAcceleration
+   comegs.accelerations.MultiAcceleration
+   comegs.accelerations.CustomMarsdenAcceleration
+   comegs.accelerations.AsymmetricRevellinoAcceleration
+   comegs.accelerations.PiecewiseRevellinoAcceleration
+   comegs.accelerations.AsymmetricMultiAcceleration
+   comegs.accelerations.PiecewiseMultiAcceleration
+   comegs.accelerations.RadialThermophysicalAcceleration
+
+
+Module Contents
+---------------
+
+.. py:data:: AU_M
+   :value: 149597870700.0
+
+
+.. py:data:: SIGMA_SB
+   :value: 5.670374419e-08
+
+
+.. py:data:: K_B
+   :value: 1.380649e-23
+
+
+.. py:data:: S_SUN
+   :value: 1361.0
+
+
+.. py:class:: Acceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end)
+
+   General acceleration class, parent class for the different implemented models.
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: floa
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: MarsdenAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, model='standard')
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Definition of the Marsden acceleration model.
+   The acceleration in the RSW frame is (A1, A2, A3)*g(r), with r the heliocentric distance in au and
+   g(r) = alpha*(r/r0)**(-m)*(1 + (r/r0)**n)**(-k).
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param model: "standard" (default, H2O-driven), "CO" (CO-driven), or a dict with the keys alpha, r0, m, n, k
+   (all float) for a user-defined law
+   :type model: str or dict
+
+
+   .. py:attribute:: MODELS
+
+
+   .. py:attribute:: alpha
+
+
+   .. py:attribute:: r0
+
+
+   .. py:attribute:: m
+
+
+   .. py:attribute:: n
+
+
+   .. py:attribute:: k
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: COMarsdenAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end)
+
+   Bases: :py:obj:`MarsdenAcceleration`
+
+
+   Deprecated: use MarsdenAcceleration(..., model="CO").
+   Marsden acceleration with the CO-driven law.
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+
+
+   .. py:attribute:: MODELS
+
+
+   .. py:attribute:: alpha
+
+
+   .. py:attribute:: r0
+
+
+   .. py:attribute:: m
+
+
+   .. py:attribute:: n
+
+
+   .. py:attribute:: k
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: RevellinoAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, n, r0)
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Definition of the Revellino acceleration model.
+   The acceleration in the RSW frame is (A1, A2, A3)*g(r), with
+   g(r) = (1 - S)*r**(-n) + S*exp(-r/B), with S = 1/(1 + exp(-(r - r0)/B)), r in au and B = 1e-2 au,
+   i.e. a power law that is switched off at the distance r0.
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param n: exponent of the power law [-]
+   :type n: float
+   :param r0: distance at which the power law is switched off [au]
+   :type r0: float
+
+
+   .. py:attribute:: n
+
+
+   .. py:attribute:: r0
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_r0_partial(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_n_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_custom_r0()
+
+
+   .. py:method:: set_custom_r0(estimated_r0)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:method:: get_n()
+
+
+   .. py:method:: set_n(n)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: MultiAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, element, r0_h2O, r0_CO2, r0_CO, C)
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Definition of the multi-volatile acceleration model (H2O + CO2 or CO).
+   The acceleration in the RSW frame is (A1, A2, A3)*g(r), with
+   g(r) = (1 - S2)*((1 - S1)*r**(-p) + C*S1*r**(-2)) + S2*exp(-r/B), with r in au and S1, S2 sigmoids of width B
+   (as in RevellinoAcceleration) switching at the H2O distance and at the distance of the secondary volatile.
+   Here p = 2.3 and B = 1e-2 au.
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param element: secondary volatile, either "CO2" or "CO"
+   :type element: str
+   :param r0_h2O: heliocentric distance at which the H2O term switches off [au]
+   :type r0_h2O: float
+   :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+   :type r0_CO2: float
+   :param r0_CO: heliocentric distance at which the CO term switches off [au]
+   :type r0_CO: float
+   :param C: relative strength of the secondary-volatile term [-]
+   :type C: float
+
+
+   .. py:attribute:: element
+
+
+   .. py:attribute:: r0_h2o
+
+
+   .. py:attribute:: r0_co2
+
+
+   .. py:attribute:: r0_co
+
+
+   .. py:attribute:: C
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_C_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_r0_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_custom_C()
+
+
+   .. py:method:: set_custom_C(estimated_C)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:method:: get_r0h2o()
+
+
+   .. py:method:: set_r0h2o(r0_h2o)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: CustomMarsdenAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, alpha, k, m, n, r0)
+
+   Bases: :py:obj:`MarsdenAcceleration`
+
+
+   Deprecated: use MarsdenAcceleration(..., model=dict(alpha=..., r0=..., m=..., n=..., k=...)).
+   Marsden acceleration with the user-defined law g(r) = alpha*(r/r0)**(-m)*(1 + (r/r0)**n)**(-k).
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param alpha: normalisation of g(r) [-]
+   :type alpha: float
+   :param k: outer exponent of g(r) [-]
+   :type k: float
+   :param m: inner power-law exponent of g(r) [-]
+   :type m: float
+   :param n: exponent inside the bracket of g(r) [-]
+   :type n: float
+   :param r0: scale distance of g(r) [au]
+   :type r0: float
+
+
+   .. py:attribute:: MODELS
+
+
+   .. py:attribute:: alpha
+
+
+   .. py:attribute:: r0
+
+
+   .. py:attribute:: m
+
+
+   .. py:attribute:: n
+
+
+   .. py:attribute:: k
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: AsymmetricRevellinoAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, n_in, n_out, r0_in, r0_out)
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Definition of the asymmetric Revellino acceleration model: same g(r) as RevellinoAcceleration, but with
+   different (n, r0) before perihelion (heliocentric range rate < 0, 'in') and after it ('out').
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param n_in: power-law exponent before perihelion [-]
+   :type n_in: float
+   :param n_out: power-law exponent after perihelion [-]
+   :type n_out: float
+   :param r0_in: switch-off distance before perihelion [au]
+   :type r0_in: float
+   :param r0_out: switch-off distance after perihelion [au]
+   :type r0_out: float
+
+
+   .. py:attribute:: n_in
+
+
+   .. py:attribute:: n_out
+
+
+   .. py:attribute:: r0_in
+
+
+   .. py:attribute:: r0_out
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_n_in_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_n_out_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:method:: get_n_in()
+
+
+   .. py:method:: set_n_in(n)
+
+
+   .. py:method:: get_n_out()
+
+
+   .. py:method:: set_n_out(n)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: PiecewiseRevellinoAcceleration(A_init, knots, *args, r0_knots=None, n_in_knots=None, n_out_knots=None, **kwargs)
+
+   Bases: :py:obj:`AsymmetricRevellinoAcceleration`
+
+
+   AsymmetricRevellinoAcceleration with piecewise-constant A1, A2, A3, r0 (inbound / outbound) and
+   n (inbound / outbound).
+
+   n_in only acts before perihelion and n_out only after it, so n_in_knots should all lie before perihelion
+   and n_out_knots all after it. Otherwise some intervals contain no data for that branch, their partials
+   are identically zero and the fit becomes singular.
+
+   :param A_init: initial values (A1, A2, A3) [m/s^2]
+   :type A_init: tuple of float
+   :param knots: interior interval boundaries for A1/A2/A3, ascending, seconds since J2000 [sec]
+   :type knots: list of float or numpy.ndarray
+   :param r0_knots: interior boundaries for r0, default: `knots` [sec]
+   :type r0_knots: list of float or numpy.ndarray, optional
+   :param n_in_knots: interior boundaries for n_in, default: none (one value) [sec]
+   :type n_in_knots: list of float or numpy.ndarray, optional
+   :param n_out_knots: interior boundaries for n_out, default: none (one value) [sec]
+   :type n_out_knots: list of float or numpy.ndarray, optional
+   The remaining arguments are those of AsymmetricRevellinoAcceleration, without A1, A2, A3:
+   bodies, target, code_horizons, Dt, epoch_start, epoch_end, n_in, n_out, r0_in, r0_out
+   (n_in, n_out, r0_in and r0_out are the initial values of the piecewise arrays).
+
+
+   .. py:attribute:: knots
+
+
+   .. py:attribute:: n_int
+
+
+   .. py:attribute:: A1_arr
+
+
+   .. py:attribute:: A2_arr
+
+
+   .. py:attribute:: A3_arr
+
+
+   .. py:attribute:: r0_knots
+
+
+   .. py:attribute:: n_r0_int
+
+
+   .. py:attribute:: r0_in_arr
+
+
+   .. py:attribute:: r0_out_arr
+
+
+   .. py:attribute:: n_in_knots
+
+
+   .. py:attribute:: n_out_knots
+
+
+   .. py:attribute:: n_n_in_int
+
+
+   .. py:attribute:: n_n_out_int
+
+
+   .. py:attribute:: n_in_arr
+
+
+   .. py:attribute:: n_out_arr
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A1_partials_pw(t, pos)
+
+
+   .. py:method:: compute_A2_partials_pw(t, pos)
+
+
+   .. py:method:: compute_A3_partials_pw(t, pos)
+
+
+   .. py:method:: compute_r0_in_partials_pw(t, pos)
+
+
+   .. py:method:: compute_r0_out_partials_pw(t, pos)
+
+
+   .. py:method:: compute_n_in_partials_pw(t, pos)
+
+
+   .. py:method:: compute_n_out_partials_pw(t, pos)
+
+
+   .. py:method:: get_A1_pw()
+
+
+   .. py:method:: get_A2_pw()
+
+
+   .. py:method:: get_A3_pw()
+
+
+   .. py:method:: set_A1_pw(v)
+
+
+   .. py:method:: set_A2_pw(v)
+
+
+   .. py:method:: set_A3_pw(v)
+
+
+   .. py:method:: get_r0_in_pw()
+
+
+   .. py:method:: get_r0_out_pw()
+
+
+   .. py:method:: set_r0_in_pw(v)
+
+
+   .. py:method:: set_r0_out_pw(v)
+
+
+   .. py:method:: get_n_in_pw()
+
+
+   .. py:method:: get_n_out_pw()
+
+
+   .. py:method:: set_n_in_pw(v)
+
+
+   .. py:method:: set_n_out_pw(v)
+
+
+   .. py:method:: get_n()
+      :abstractmethod:
+
+
+
+   .. py:method:: set_n(n)
+      :abstractmethod:
+
+
+
+   .. py:attribute:: n_in
+
+
+   .. py:attribute:: n_out
+
+
+   .. py:attribute:: r0_in
+
+
+   .. py:attribute:: r0_out
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_n_in_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_n_out_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:method:: get_n_in()
+
+
+   .. py:method:: set_n_in(n)
+
+
+   .. py:method:: get_n_out()
+
+
+   .. py:method:: set_n_out(n)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: AsymmetricMultiAcceleration(A1, A2, A3, Dt, bodies, target, code_horizons, epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C)
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Multi-volatile acceleration model with p = 2 and B = 1e-2 au (see MultiAcceleration) and with different
+   H2O switch-off distances before perihelion (range rate < 0, 'in') and after it ('out').
+
+   :param A1: radial coefficient of the non-gravitational acceleration [m/s^2]
+   :type A1: float
+   :param A2: transverse coefficient of the non-gravitational acceleration [m/s^2]
+   :type A2: float
+   :param A3: normal coefficient of the non-gravitational acceleration [m/s^2]
+   :type A3: float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param element: secondary volatile, either "CO2" or "CO"
+   :type element: str
+   :param r0_h2o_in: H2O switch-off distance before perihelion [au]
+   :type r0_h2o_in: float
+   :param r0_h2o_out: H2O switch-off distance after perihelion [au]
+   :type r0_h2o_out: float
+   :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+   :type r0_CO2: float
+   :param r0_CO: heliocentric distance at which the CO term switches off [au]
+   :type r0_CO: float
+   :param C: relative strength of the secondary-volatile term [-]
+   :type C: float
+
+
+   .. py:attribute:: element
+
+
+   .. py:attribute:: r0_in
+
+
+   .. py:attribute:: r0_out
+
+
+   .. py:attribute:: r0_co2
+
+
+   .. py:attribute:: r0_co
+
+
+   .. py:attribute:: C
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_C_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_tau_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_custom_C()
+
+
+   .. py:method:: set_custom_C(estimated_C)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: PiecewiseMultiAcceleration(A_init, Dt, knots, bodies, target, code_horizons, epoch_start, epoch_end, element, r0_h2o_in, r0_h2o_out, r0_CO2, r0_CO, C_init, free=None)
+
+   Bases: :py:obj:`AsymmetricMultiAcceleration`
+
+
+   AsymmetricMultiAcceleration with piecewise-constant A1, A2, A3 and C.
+
+   :param A_init: initial values (A1, A2, A3) [m/s^2]
+   :type A_init: tuple of float
+   :param Dt: time offset of the non-gravitational acceleration [sec]
+   :type Dt: float
+   :param knots: interior interval boundaries, ascending, seconds since J2000 [sec]
+   :type knots: list of float or numpy.ndarray
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param element: secondary volatile, either "CO2" or "CO"
+   :type element: str
+   :param r0_h2o_in: H2O switch-off distance before perihelion [au]
+   :type r0_h2o_in: float
+   :param r0_h2o_out: H2O switch-off distance after perihelion [au]
+   :type r0_h2o_out: float
+   :param r0_CO2: heliocentric distance at which the CO2 term switches off [au]
+   :type r0_CO2: float
+   :param r0_CO: heliocentric distance at which the CO term switches off [au]
+   :type r0_CO: float
+   :param C_init: initial value of C [-]
+   :type C_init: float
+   :param free: boolean mask per parameter ("A1", "A2", "A3", "C"), length n_int each, selecting the intervals that are
+   estimated, e.g. {"A1": [False, True], "C": [True, False]}; missing keys: all intervals free
+   :type free: dict of str to list of bool, optional
+
+
+   .. py:attribute:: knots
+
+
+   .. py:attribute:: n_int
+
+
+   .. py:attribute:: arr
+
+
+   .. py:attribute:: idx
+
+
+   .. py:attribute:: n
+
+
+   .. py:method:: compute_acc(t)
+
+
+   .. py:method:: compute_tau_partials(t, pos)
+
+
+   .. py:method:: compute_A1_partials_pw(t, pos)
+
+
+   .. py:method:: compute_A2_partials_pw(t, pos)
+
+
+   .. py:method:: compute_A3_partials_pw(t, pos)
+
+
+   .. py:method:: compute_C_partials_pw(t, pos)
+
+
+   .. py:method:: get_A1_pw()
+
+
+   .. py:method:: get_A2_pw()
+
+
+   .. py:method:: get_A3_pw()
+
+
+   .. py:method:: get_C_pw()
+
+
+   .. py:method:: set_A1_pw(v)
+
+
+   .. py:method:: set_A2_pw(v)
+
+
+   .. py:method:: set_A3_pw(v)
+
+
+   .. py:method:: set_C_pw(v)
+
+
+   .. py:attribute:: element
+
+
+   .. py:attribute:: r0_in
+
+
+   .. py:attribute:: r0_out
+
+
+   .. py:attribute:: r0_co2
+
+
+   .. py:attribute:: r0_co
+
+
+   .. py:attribute:: C
+
+
+   .. py:method:: compute_A1_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A2_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_A3_partials(current_time, current_pos)
+
+
+   .. py:method:: compute_C_partials(current_time, current_pos)
+
+
+   .. py:method:: get_A1()
+
+
+   .. py:method:: set_A1(A1)
+
+
+   .. py:method:: get_A2()
+
+
+   .. py:method:: set_A2(A2)
+
+
+   .. py:method:: get_A3()
+
+
+   .. py:method:: set_A3(A3)
+
+
+   .. py:method:: get_custom_C()
+
+
+   .. py:method:: set_custom_C(estimated_C)
+
+
+   .. py:method:: get_tau()
+
+
+   .. py:method:: set_tau(Dt)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+
+.. py:class:: RadialThermophysicalAcceleration(bodies, target, code_horizons, Dt, epoch_start, epoch_end, radius_m, bulk_density_kg_m3, activity_scale=1.0, albedo=0.04, emissivity=0.9, quadrature_order=16, gas='H2O')
+
+   Bases: :py:obj:`Acceleration`
+
+
+   Solar-heating-driven recoil acceleration for a spherical comet. The surface temperature follows from the
+   energy balance of each facet, the sublimation flux from the Hertz-Knudsen equation, and the recoil is
+   integrated over the illuminated hemisphere with Gauss-Legendre quadrature.
+
+   :param bodies: Tudat's system of bodies needed for the estimation
+   :type bodies: tudatpy.dynamics.environment.SystemOfBodies
+   :param target: ID of the estimated body
+   :type target: str
+   :param code_horizons: ID of the body in the JPL Horizons service, needed to retrieve this orbit
+   :type code_horizons: str
+   :param Dt: time offset of the acceleration [sec]; uses the base class's delayed-state behaviour
+   :type Dt: float
+   :param epoch_start: start epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_start: float
+   :param epoch_end: end epoch of the estimation, in seconds since J2000 [sec]
+   :type epoch_end: float
+   :param radius_m: nucleus radius [m]; hold fixed or supply external constraints, orbit data alone
+   generally cannot separate it from the activity scale
+   :type radius_m: float
+   :param bulk_density_kg_m3: nucleus bulk density [kg/m^3]; same remark as radius_m
+   :type bulk_density_kg_m3: float
+   :param activity_scale: dimensionless scale of the predicted recoil, default 1.0; the recommended
+   orbit-fit parameter, it absorbs active-area fraction and other unresolved momentum-efficiency effects
+   :type activity_scale: float
+   :param albedo: Bond albedo in [0, 1), default 0.04
+   :type albedo: float
+   :param emissivity: thermal emissivity in (0, 1], default 0.9
+   :type emissivity: float
+   :param quadrature_order: Gauss-Legendre order over the illuminated hemisphere, at least 2, default 16
+   :type quadrature_order: int
+   :param gas: volatile species, "H2O" (default), "CO2" or "CO"; selects molecular mass, vapor-pressure
+   law and latent heat from the table in the class
+   :type gas: str
+
+
+   .. py:attribute:: radius_m
+
+
+   .. py:attribute:: bulk_density_kg_m3
+
+
+   .. py:attribute:: gas
+      :value: ''
+
+
+
+   .. py:attribute:: activity_scale
+
+
+   .. py:attribute:: albedo
+
+
+   .. py:attribute:: emissivity
+
+
+   .. py:attribute:: quadrature_order
+      :value: 16
+
+
+
+   .. py:attribute:: custom_values
+
+
+   .. py:method:: compute_acc(current_time)
+
+
+   .. py:method:: compute_parameter_partials(current_time, current_pos=None)
+
+      Cartesian partials d(acc)/d(activity_scale), shape (3, 1).
+
+
+
+   .. py:method:: get_custom_parameters()
+
+
+   .. py:method:: set_custom_parameters(custom_parameters)
+
+
+   .. py:method:: get_activity_scale()
+
+
+   .. py:method:: set_activity_scale(value)
+
+
+   .. py:attribute:: A1
+
+
+   .. py:attribute:: A2
+
+
+   .. py:attribute:: A3
+
+
+   .. py:attribute:: Dt
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: code_horizons
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: state_interpolator
+      :value: None
+
+
+
+   .. py:method:: fake_comet_settings(current_time)
+
+      Definition of the fake_comet body, which allows to retrieve the state of the comet at
+      past or future epochs, as needed when Dt is different from 0.
+      The creation of this body relies on a propagation of the current state to past or
+      future epochs without the non gravitational acceelration, and is therefore an approximation
+      of the real position of the body.
+
+      This function is used internally by the different acceleration models implemented.
+
+
+
+   .. py:method:: get_cartesian_state(current_time)
+
+      Function to retrieve the Sun-centric cartesian state of the body at the specified epoch.
+      If possible retrieves the state from the target body ephemerides. Othewise is the state
+      is in the future (due to Dt) retrieves the state from the fake_comet body epheemris, which
+      are downloaded from JPL Horizons.
+
+
+

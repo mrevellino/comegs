@@ -1,0 +1,42 @@
+comegs.data_input
+=================
+
+.. py:module:: comegs.data_input
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   comegs.data_input.Observations
+
+
+Module Contents
+---------------
+
+.. py:class:: Observations(target, epoch_start, epoch_end, bodies)
+
+   .. py:attribute:: target
+      :value: ''
+
+
+
+   .. py:attribute:: epoch_start
+
+
+   .. py:attribute:: epoch_end
+
+
+   .. py:attribute:: bodies
+
+
+   .. py:method:: station_definition(observatories_table)
+
+
+   .. py:method:: load_obs_spacecraft(body_settings, file_name, observatories_table, satellite_codes, apply_weights: bool)
+
+
+   .. py:method:: observations_from_state(states: numpy.ndarray)
+
+

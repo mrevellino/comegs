@@ -1,0 +1,18 @@
+comegs
+======
+
+.. py:module:: comegs
+
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   /autoapi/comegs/accelerations/index
+   /autoapi/comegs/config/index
+   /autoapi/comegs/data_input/index
+   /autoapi/comegs/integrator/index
+
+

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "comegs"
-version = "0.0.1"
+version = "1.0.0"
 description = "Tools for comet dynamics and orbit modeling"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,5 +23,6 @@ test = [
 ]
 docs = [
     "sphinx", 
-    "sphinx-rtd-theme"
+    "sphinx-rtd-theme",
+    "sphinx-autoapi",
 ]

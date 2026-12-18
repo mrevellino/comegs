@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: comegs
-Version: 0.0.1
+Version: 1.0.0
 Summary: Tools for comet dynamics and orbit modeling
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown
@@ -15,6 +15,7 @@ Requires-Dist: build; extra == "test"
 Provides-Extra: docs
 Requires-Dist: sphinx; extra == "docs"
 Requires-Dist: sphinx-rtd-theme; extra == "docs"
+Requires-Dist: sphinx-autoapi; extra == "docs"
 
 # COMEGS
 
@@ -47,15 +48,25 @@ You do not need to create a separate environment for COMEGS. Follow the
 [TudatPy installation guide](https://docs.tudat.space/en/latest/getting-started/installation.html)
 to install TudatPy if your chosen environment does not have it yet.
 
-After COMEGS is published to PyPI, install it with:
-
-```bash
-conda activate <your-existing-tudat-environment>
-python -m pip install comegs
-```
-
-Until it is published, install it from a local checkout:
+Install it from a local checkout:
 
 ```bash
 python -m pip install .
 ```
+
+## Documentation and API reference
+
+The full Sphinx API reference can be built locally from the source checkout.
+From the root of the checkout, install the docs tools and COMEGS in editable
+mode:
+
+```bash
+python -m pip install -e ".[docs]"
+python -m sphinx -b html docs docs/_build/html
+```
+
+Open `docs/_build/html/index.html` in a web browser to read the generated
+reference. AutoAPI scans the Python source under `src/comegs` on each build, so
+new modules, classes, and methods appear automatically without editing the API
+reference page. The docs build does not need to import COMEGS or install
+TudatPy; TudatPy is still required in the environment where you run COMEGS.

@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+docs/autoapi/
+docs/generated/
 build/
 dist/
 .venv/

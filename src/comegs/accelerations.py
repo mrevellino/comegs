@@ -15,12 +15,6 @@ SIGMA_SB = 5.670374419e-8
 K_B = 1.380649e-23
 S_SUN = 1361.0
 
-def foo(value, bar):
-    """Some function
-    
-    :param value: description
-    :param bar: soooo
-    """
 
 class Acceleration: 
     """

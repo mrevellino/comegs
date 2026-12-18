@@ -37,9 +37,9 @@ python -m pip install .
 
 ## Documentation and API reference
 
-The full Sphinx API reference can be built locally from the source checkout. 
-First activate the Python environment that contains TudatPy, then, from the root 
-of the checkout, install the docs tools and COMEGS in editable mode:
+The full Sphinx API reference can be built locally from the source checkout.
+From the root of the checkout, install the docs tools and COMEGS in editable
+mode:
 
 ```bash
 python -m pip install -e ".[docs]"
@@ -47,6 +47,7 @@ python -m sphinx -b html docs docs/_build/html
 ```
 
 Open `docs/_build/html/index.html` in a web browser to read the generated
-reference. Building it requires the checkout, its `docs/` directory, and an
-environment where COMEGS and its dependencies, including TudatPy, can be
-imported.
+reference. AutoAPI scans the Python source under `src/comegs` on each build, so
+new modules, classes, and methods appear automatically without editing the API
+reference page. The docs build does not need to import COMEGS or install
+TudatPy; TudatPy is still required in the environment where you run COMEGS.

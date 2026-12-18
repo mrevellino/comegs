@@ -1,0 +1,43 @@
+comegs.integrator
+=================
+
+.. py:module:: comegs.integrator
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   comegs.integrator.Integrator
+
+
+Module Contents
+---------------
+
+.. py:class:: Integrator(epoch_start, epoch_end, central_bodies, bodies_to_propagate, acceleration_models, initial_guess)
+
+   .. py:attribute:: epoch_start
+
+
+   .. py:attribute:: epoch_end
+
+
+   .. py:attribute:: central_bodies
+
+
+   .. py:attribute:: bodies_to_propagate
+
+
+   .. py:attribute:: acceleration_models
+
+
+   .. py:attribute:: initial_guess
+
+
+   .. py:method:: variable_step_size(termination_condition, propagator, integrator_coeff, current_tol, abs_tol)
+
+
+   .. py:method:: fixed_step_size(termination_condition, propagator, integrator_coeff, step_size)
+
+

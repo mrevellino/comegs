@@ -1,0 +1,58 @@
+comegs.config
+=============
+
+.. py:module:: comegs.config
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   comegs.config.current_dir
+   comegs.config.home_dir
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   comegs.config.Configuration
+
+
+Module Contents
+---------------
+
+.. py:data:: current_dir
+
+.. py:data:: home_dir
+
+.. py:class:: Configuration(config_dict, target, horizons_code, epoch_start, epoch_end)
+
+   .. py:attribute:: target
+
+
+   .. py:attribute:: horizons_code
+
+
+   .. py:attribute:: start
+
+
+   .. py:attribute:: end
+
+
+   .. py:attribute:: config
+
+
+   .. py:attribute:: asteroids
+      :value: None
+
+
+
+   .. py:method:: system_of_bodies(simda_file_path, horizons_step_extra, horizons_step_target)
+
+
+   .. py:method:: acceleration_model(nongrav_acc)
+
+
